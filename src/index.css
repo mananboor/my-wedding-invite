@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Amiri', Georgia, serif;
+    --font-sans: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+
+    /* Default Theme: 60% Royal Sapphire Blue, 30% Warm Alabaster Ivory, 10% Gold */
+    --bg-canvas: #254F8C;
+    --bg-surface: #1D4073;
+    --bg-card: rgba(242, 239, 231, 0.95);
+    --bg-card-solid: #F2EFE7;
+    --text-on-canvas: #FAF8F3;
+    --text-on-canvas-muted: #D3DFEF;
+    --text-primary: #142B4D;
+    --text-secondary: #324C70;
+    --text-muted: #5A6F8E;
+    --border-hairline: rgba(20, 43, 77, 0.14);
+    --border-canvas: rgba(250, 248, 243, 0.18);
+    --accent-primary: #254F8C;
+    --accent-primary-hover: #1B3D6E;
+    --accent-on-primary: #FAF8F3;
+    --accent-gold: #F2B204;
+    --accent-gold-ink: #9E7200;
+    --scrim-tint: rgba(25, 57, 105, 0.72);
+  }
+
+  [data-theme="ivory"] {
+    --bg-canvas: #EEECE4;
+    --bg-surface: #E4E0D4;
+    --bg-card: rgba(252, 251, 248, 0.94);
+    --bg-card-solid: #FCFBF8;
+    --text-on-canvas: #142B4D;
+    --text-on-canvas-muted: #455B7A;
+    --text-primary: #142B4D;
+    --text-secondary: #324C70;
+    --text-muted: #5A6F8E;
+    --border-hairline: rgba(20, 43, 77, 0.12);
+    --border-canvas: rgba(20, 43, 77, 0.14);
+    --accent-primary: #254F8C;
+    --accent-primary-hover: #1B3D6E;
+    --accent-on-primary: #FAF8F3;
+    --accent-gold: #D49A00;
+    --accent-gold-ink: #946A00;
+    --scrim-tint: rgba(238, 236, 228, 0.78);
+  }
+
+  [data-theme="obsidian"] {
+    --bg-canvas: #0E1726;
+    --bg-surface: #152238;
+    --bg-card: rgba(22, 35, 58, 0.92);
+    --bg-card-solid: #16233A;
+    --text-on-canvas: #F5F2EA;
+    --text-on-canvas-muted: #BCC7D8;
+    --text-primary: #F5F2EA;
+    --text-secondary: #CFD7E3;
+    --text-muted: #93A2B8;
+    --border-hairline: rgba(245, 242, 234, 0.14);
+    --border-canvas: rgba(245, 242, 234, 0.15);
+    --accent-primary: #F2B204;
+    --accent-primary-hover: #FFBE1A;
+    --accent-on-primary: #0E1726;
+    --accent-gold: #F2B204;
+    --accent-gold-ink: #F2B204;
+    --scrim-tint: rgba(11, 20, 35, 0.76);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-on-canvas);
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-on-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
