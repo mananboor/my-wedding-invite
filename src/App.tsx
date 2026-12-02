@@ -51,6 +51,15 @@ function readGuestFromQuery(): string {
   }
 }
 
+function readAdminFromQuery(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('admin') === '1' || params.get('host') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [config, setConfig] = useState<WeddingConfig>(loadStoredConfig);
   const [entries, setEntries] = useState<RsvpEntry[]>(loadStoredRsvps);
@@ -58,6 +67,7 @@ export default function App() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [isRevealing, setIsRevealing] = useState(false);
   const [guestNameFromUrl] = useState<string>(readGuestFromQuery);
+  const [isAdmin] = useState<boolean>(readAdminFromQuery);
 
   useEffect(() => {
     try {
@@ -132,6 +142,7 @@ export default function App() {
             <EnvelopeHero
               config={config}
               guestNameFromUrl={guestNameFromUrl}
+              isAdmin={isAdmin}
               onOpenCustomizer={() => setCustomizerOpen(true)}
               onReplayDoor={handleReplay}
             />
@@ -150,19 +161,22 @@ export default function App() {
 
           <Footer
             config={config}
+            isAdmin={isAdmin}
             onOpenCustomizer={() => setCustomizerOpen(true)}
           />
         </div>
       )}
 
-      <CustomizerDrawer
-        isOpen={customizerOpen}
-        onClose={() => setCustomizerOpen(false)}
-        config={config}
-        onChangeConfig={setConfig}
-        onResetConfig={handleResetConfig}
-        entries={entries}
-      />
+      {isAdmin && (
+        <CustomizerDrawer
+          isOpen={customizerOpen}
+          onClose={() => setCustomizerOpen(false)}
+          config={config}
+          onChangeConfig={setConfig}
+          onResetConfig={handleResetConfig}
+          entries={entries}
+        />
+      )}
     </div>
   );
 }

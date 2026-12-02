@@ -7,6 +7,7 @@ import { RevealOnScroll } from './RevealOnScroll';
 interface EnvelopeHeroProps {
   config: WeddingConfig;
   guestNameFromUrl: string;
+  isAdmin: boolean;
   onOpenCustomizer: () => void;
   onReplayDoor: () => void;
 }
@@ -38,6 +39,7 @@ function computeCountdown(targetIso: string): CountdownParts {
 export const EnvelopeHero: React.FC<EnvelopeHeroProps> = ({
   config,
   guestNameFromUrl,
+  isAdmin,
   onOpenCustomizer,
   onReplayDoor,
 }) => {
@@ -191,15 +193,17 @@ export const EnvelopeHero: React.FC<EnvelopeHeroProps> = ({
                 <span>إعادة فتح الظرف</span>
               </button>
 
-              <button
-                type="button"
-                onClick={onOpenCustomizer}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer hover:underline"
-                style={{ color: 'var(--accent-primary)' }}
-              >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                <span>تخصيص الدعوة والنشر</span>
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenCustomizer}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer hover:underline"
+                  style={{ color: 'var(--accent-primary)' }}
+                >
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                  <span>تخصيص الدعوة والنشر</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

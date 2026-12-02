@@ -4,10 +4,15 @@ import { WeddingConfig } from '../types/wedding';
 
 interface FooterProps {
   config: WeddingConfig;
+  isAdmin: boolean;
   onOpenCustomizer: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ config, onOpenCustomizer }) => {
+export const Footer: React.FC<FooterProps> = ({
+  config,
+  isAdmin,
+  onOpenCustomizer,
+}) => {
   return (
     <footer
       className="border-t py-10 backdrop-blur-md"
@@ -54,15 +59,17 @@ export const Footer: React.FC<FooterProps> = ({ config, onOpenCustomizer }) => {
           >
             تأكيد الحضور
           </a>
-          <button
-            type="button"
-            onClick={onOpenCustomizer}
-            className="inline-flex items-center gap-1.5 font-semibold cursor-pointer hover:underline"
-            style={{ color: 'var(--accent-gold)' }}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>تخصيص وتصدير لكلاودفلير</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenCustomizer}
+              className="inline-flex items-center gap-1.5 font-semibold cursor-pointer hover:underline"
+              style={{ color: 'var(--accent-gold)' }}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>تخصيص وتصدير لكلاودفلير</span>
+            </button>
+          )}
         </div>
       </div>
     </footer>

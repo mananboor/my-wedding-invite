@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, CheckCircle2, Ticket, Printer } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Ticket, Download } from 'lucide-react';
 import { RsvpEntry, WeddingConfig } from '../types/wedding';
 import { buildWhatsappRsvpUrl } from '../utils/calendarAndShare';
+import { downloadTicketPdf } from '../utils/pdfPass';
 import { RevealOnScroll } from './RevealOnScroll';
 
 interface RsvpAndGuestbookProps {
@@ -23,6 +24,8 @@ export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
   const [wish, setWish] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedPass, setSubmittedPass] = useState<RsvpEntry | null>(null);
+  const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [pdfDone, setPdfDone] = useState(false);
 
   useEffect(() => {
     if (guestNameFromUrl && !guestName) {
@@ -378,15 +381,31 @@ export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => window.print()}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                      disabled={pdfDownloading}
+                      onClick={async () => {
+                        setPdfDownloading(true);
+                        try {
+                          await downloadTicketPdf(config, submittedPass);
+                          setPdfDone(true);
+                          window.setTimeout(() => setPdfDone(false), 3000);
+                        } finally {
+                          setPdfDownloading(false);
+                        }
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
                       style={{
                         borderColor: 'var(--border-hairline)',
                         color: 'var(--text-primary)',
                       }}
                     >
-                      <Printer className="h-4 w-4" aria-hidden="true" />
-                      <span>طباعة أو حفظ PDF</span>
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {pdfDownloading
+                          ? 'جارٍ تجهيز الملف...'
+                          : pdfDone
+                          ? 'تم تحميل بطاقة PDF'
+                          : 'تحميل بطاقة الدعوة PDF'}
+                      </span>
                     </button>
 
                     <button
