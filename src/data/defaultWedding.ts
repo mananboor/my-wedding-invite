@@ -1,9 +1,41 @@
-import { GuestWishItem, WeddingConfig } from '../types/wedding';
+import { EventTemplatePreset, GuestWishItem, WeddingConfig } from '../types/wedding';
 
 export const MEDICAL_BG_MAIN =
   '/src/assets/images/doctor_wedding_bg_main_1796159567647.jpg';
 export const MEDICAL_BG_SECONDARY =
   '/src/assets/images/doctor_wedding_bg_secondary_1796159568434.jpg';
+
+export const EVENT_TEMPLATES: {
+  id: EventTemplatePreset;
+  label: string;
+  subtitle: string;
+  defaultTheme: 'royal' | 'ivory' | 'obsidian';
+}[] = [
+  {
+    id: 'classic',
+    label: 'كلاسيكي ملكي',
+    subtitle: 'ظرف ختم شمعي وأزرق ملكي ذهبي (مناسب لكل الأعراس)',
+    defaultTheme: 'royal',
+  },
+  {
+    id: 'emerald',
+    label: 'زمردي أندلسي',
+    subtitle: 'ظرف أنيق بلون زمردي فاخر ولمسات ذهبية',
+    defaultTheme: 'ivory',
+  },
+  {
+    id: 'obsidian_rose',
+    label: 'مخملي ليلي',
+    subtitle: 'إطلالة مسائية فاخرة بخلفية كحلية وذهبية',
+    defaultTheme: 'obsidian',
+  },
+  {
+    id: 'medical',
+    label: 'طراز طبي فاخر',
+    subtitle: 'فيديو فتح الظرف والسمّاعات الطبية (لحفلات الأطباء)',
+    defaultTheme: 'royal',
+  },
+];
 
 export const DEFAULT_WEDDING_CONFIG: WeddingConfig = {
   groomName: 'د. مهند',
@@ -25,6 +57,7 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfig = {
   whatsappPhone: '',
   theme: 'royal',
   requireOfficialInvite: false,
+  template: 'medical',
 };
 
 export const INITIAL_GUESTBOOK_ENTRIES: GuestWishItem[] = [

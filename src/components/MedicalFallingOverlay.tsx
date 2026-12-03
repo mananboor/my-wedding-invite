@@ -1,7 +1,15 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import { EventTemplatePreset } from '../types/wedding';
 
-type ParticleKind = 'stethoscope' | 'pulse' | 'capsule' | 'cross' | 'confetti';
+type ParticleKind =
+  | 'stethoscope'
+  | 'pulse'
+  | 'capsule'
+  | 'cross'
+  | 'confetti'
+  | 'heart'
+  | 'ring';
 
 interface FallingParticle {
   id: number;
@@ -17,7 +25,7 @@ interface FallingParticle {
   opacity: number;
 }
 
-const PARTICLES: FallingParticle[] = [
+const MEDICAL_PARTICLES: FallingParticle[] = [
   { id: 1, kind: 'stethoscope', leftPercent: 6, size: 28, duration: 13, delay: 0, driftX: 28, rotateStart: -15, rotateEnd: 25, color: '#F2B204', opacity: 0.7 },
   { id: 2, kind: 'confetti', leftPercent: 12, size: 12, duration: 9.5, delay: 1.2, driftX: -22, rotateStart: 0, rotateEnd: 260, color: '#FAF8F3', opacity: 0.65 },
   { id: 3, kind: 'cross', leftPercent: 19, size: 16, duration: 11.5, delay: 0.5, driftX: 18, rotateStart: 0, rotateEnd: 180, color: '#F2B204', opacity: 0.6 },
@@ -32,6 +40,18 @@ const PARTICLES: FallingParticle[] = [
   { id: 12, kind: 'stethoscope', leftPercent: 85, size: 27, duration: 13.8, delay: 2.4, driftX: -28, rotateStart: 10, rotateEnd: -22, color: '#FAF8F3', opacity: 0.66 },
   { id: 13, kind: 'confetti', leftPercent: 91, size: 11, duration: 9.2, delay: 0.4, driftX: -18, rotateStart: 0, rotateEnd: 280, color: '#F2B204', opacity: 0.72 },
   { id: 14, kind: 'cross', leftPercent: 95, size: 14, duration: 11.8, delay: 4.6, driftX: -14, rotateStart: 0, rotateEnd: 210, color: '#F2B204', opacity: 0.58 },
+];
+
+const CLASSIC_PARTICLES: FallingParticle[] = [
+  { id: 1, kind: 'heart', leftPercent: 8, size: 20, duration: 13, delay: 0, driftX: 24, rotateStart: -10, rotateEnd: 15, color: '#F2B204', opacity: 0.65 },
+  { id: 2, kind: 'confetti', leftPercent: 15, size: 12, duration: 9.5, delay: 1.2, driftX: -20, rotateStart: 0, rotateEnd: 260, color: '#FAF8F3', opacity: 0.65 },
+  { id: 3, kind: 'ring', leftPercent: 24, size: 22, duration: 12.5, delay: 0.8, driftX: 18, rotateStart: 0, rotateEnd: 180, color: '#F2B204', opacity: 0.6 },
+  { id: 4, kind: 'confetti', leftPercent: 35, size: 11, duration: 10, delay: 2.8, driftX: -24, rotateStart: 0, rotateEnd: 300, color: '#F2B204', opacity: 0.7 },
+  { id: 5, kind: 'heart', leftPercent: 48, size: 18, duration: 14, delay: 1.5, driftX: 26, rotateStart: 10, rotateEnd: -18, color: '#FAF8F3', opacity: 0.6 },
+  { id: 6, kind: 'ring', leftPercent: 60, size: 20, duration: 13.2, delay: 3.1, driftX: -18, rotateStart: 0, rotateEnd: 160, color: '#F2B204', opacity: 0.62 },
+  { id: 7, kind: 'confetti', leftPercent: 72, size: 12, duration: 9.2, delay: 0.4, driftX: 20, rotateStart: 0, rotateEnd: 240, color: '#FAF8F3', opacity: 0.65 },
+  { id: 8, kind: 'heart', leftPercent: 84, size: 21, duration: 12.8, delay: 2.2, driftX: -22, rotateStart: -12, rotateEnd: 16, color: '#F2B204', opacity: 0.68 },
+  { id: 9, kind: 'confetti', leftPercent: 93, size: 11, duration: 10.5, delay: 4.0, driftX: -14, rotateStart: 0, rotateEnd: 280, color: '#F2B204', opacity: 0.7 },
 ];
 
 const ParticleSvg: React.FC<{ kind: ParticleKind; size: number; color: string }> = ({
@@ -75,12 +95,7 @@ const ParticleSvg: React.FC<{ kind: ParticleKind; size: number; color: string }>
       );
     case 'cross':
       return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 24 24"
-          fill={color}
-        >
+        <svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
           <rect x="9.5" y="3" width="5" height="18" rx="1.5" />
           <rect x="3" y="9.5" width="18" height="5" rx="1.5" />
         </svg>
@@ -99,6 +114,33 @@ const ParticleSvg: React.FC<{ kind: ParticleKind; size: number; color: string }>
           <line x1="7" y1="12" x2="17" y2="12" />
         </svg>
       );
+    case 'heart':
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.75"
+        >
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </svg>
+      );
+    case 'ring':
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.75"
+        >
+          <circle cx="9.5" cy="14" r="5.5" />
+          <circle cx="15" cy="11" r="5.5" />
+        </svg>
+      );
     case 'confetti':
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill={color}>
@@ -108,13 +150,18 @@ const ParticleSvg: React.FC<{ kind: ParticleKind; size: number; color: string }>
   }
 };
 
-export const MedicalFallingOverlay: React.FC = () => {
+export const MedicalFallingOverlay: React.FC<{
+  template?: EventTemplatePreset;
+}> = ({ template = 'medical' }) => {
+  const particles =
+    template === 'medical' ? MEDICAL_PARTICLES : CLASSIC_PARTICLES;
+
   return (
     <div
       aria-hidden="true"
       className="fixed inset-0 z-20 pointer-events-none overflow-hidden"
     >
-      {PARTICLES.map((p) => (
+      {particles.map((p) => (
         <motion.div
           key={p.id}
           initial={{

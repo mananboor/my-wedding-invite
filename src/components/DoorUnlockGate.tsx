@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { WeddingConfig } from '../types/wedding';
+import { Heart } from 'lucide-react';
+import { EventTemplatePreset, WeddingConfig } from '../types/wedding';
 
 interface DoorUnlockGateProps {
   config: WeddingConfig;
@@ -8,9 +9,34 @@ interface DoorUnlockGateProps {
   isUnlocked: boolean;
   onStartReveal: () => void;
   onUnlock: () => void;
+  template?: EventTemplatePreset;
 }
 
 const ENVELOPE_VIDEO_SRC = '/assets/aistudio/lv_0________________d2c91254.mp4';
+
+const GATE_STYLES: Record<
+  Exclude<EventTemplatePreset, 'medical'>,
+  { bg: string; envelope: string; flap: string; cardBg: string }
+> = {
+  classic: {
+    bg: 'linear-gradient(155deg, #132C54 0%, #254F8C 100%)',
+    envelope: '#1E3F73',
+    flap: '#2B569A',
+    cardBg: '#F7F5EF',
+  },
+  emerald: {
+    bg: 'linear-gradient(155deg, #09261E 0%, #114738 100%)',
+    envelope: '#0F3C30',
+    flap: '#175443',
+    cardBg: '#F7F5EF',
+  },
+  obsidian_rose: {
+    bg: 'linear-gradient(155deg, #090F1A 0%, #16233A 100%)',
+    envelope: '#142035',
+    flap: '#1E2E4A',
+    cardBg: '#F7F2EC',
+  },
+};
 
 export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
   config,
@@ -18,6 +44,7 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
   isUnlocked,
   onStartReveal,
   onUnlock,
+  template = 'medical',
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ambientVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -38,6 +65,14 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
 
   const handleTapEnvelope = () => {
     if (isPlaying || isFadingOut) return;
+
+    if (template !== 'medical') {
+      setIsPlaying(true);
+      window.setTimeout(() => {
+        beginEarlyFade();
+      }, 1150);
+      return;
+    }
 
     const vid = videoRef.current;
     const ambientVid = ambientVideoRef.current;
@@ -63,7 +98,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
       }
     }
 
-    // Fallback safety timer only if timeupdate/ended doesn't fire
     window.setTimeout(() => {
       beginEarlyFade();
     }, 4800);
@@ -73,11 +107,124 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
     const vid = videoRef.current;
     if (!vid || isFadingOut) return;
     const duration = vid.duration;
-    // Let the envelope visibly lift open (~72% progress), then fade out smoothly before finishing
-    if (duration && Number.isFinite(duration) && vid.currentTime >= duration * 0.72) {
+    if (
+      duration &&
+      Number.isFinite(duration) &&
+      vid.currentTime >= duration * 0.72
+    ) {
       beginEarlyFade();
     }
   };
+
+  if (template !== 'medical') {
+    const palette = GATE_STYLES[template];
+    return (
+      <AnimatePresence>
+        {!isUnlocked && (
+          <motion.div
+            key="wax-envelope-gate"
+            initial={{ opacity: 1 }}
+            animate={{ opacity: isFadingOut ? 0 : 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden p-6"
+            style={{ background: palette.bg }}
+          >
+            <div className="w-full max-w-md space-y-6 text-center">
+              {guestNameFromUrl && (
+                <p className="inline-block rounded-lg bg-black/30 px-4 py-1.5 text-xs md:text-sm font-medium text-[#FAF8F3] backdrop-blur-sm">
+                  دعوة خاصة إلى: {guestNameFromUrl}
+                </p>
+              )}
+
+              {/* Interactive Wax-Seal Envelope */}
+              <div
+                onClick={handleTapEnvelope}
+                className="relative mx-auto h-72 w-full max-w-[360px] cursor-pointer select-none"
+                style={{ perspective: '1000px' }}
+              >
+                {/* Rising Ivory Invitation Card Inside */}
+                <motion.div
+                  initial={{ y: 10 }}
+                  animate={{ y: isPlaying ? -54 : 8 }}
+                  transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-x-4 top-6 bottom-6 rounded-xl border p-6 shadow-xl flex flex-col items-center justify-center"
+                  style={{
+                    backgroundColor: palette.cardBg,
+                    borderColor: 'rgba(212, 155, 26, 0.5)',
+                    color: '#142B4D',
+                  }}
+                >
+                  <span className="text-xs font-semibold text-[#9E7200]">
+                    دعوة زفاف
+                  </span>
+                  <p className="font-display mt-2 text-2xl font-bold">
+                    {config.groomName} و{config.brideName}
+                  </p>
+                  <p className="mt-2 text-xs text-[#5A6F8E]">
+                    {config.displayDateAr}
+                  </p>
+                </motion.div>
+
+                {/* Envelope Pocket Base */}
+                <div
+                  className="absolute inset-x-0 bottom-0 top-14 rounded-2xl border shadow-2xl overflow-hidden"
+                  style={{
+                    backgroundColor: palette.envelope,
+                    borderColor: 'rgba(242, 178, 4, 0.4)',
+                  }}
+                >
+                  <div className="flex h-full flex-col items-center justify-end pb-6 px-4">
+                    <span className="font-display text-lg text-[#FAF8F3]/90">
+                      {config.monogram}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Animated Top Flap + Gold Wax Seal */}
+                <motion.div
+                  initial={{ rotateX: 0 }}
+                  animate={{ rotateX: isPlaying ? 165 : 0 }}
+                  transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+                  style={{
+                    transformOrigin: 'top center',
+                    backgroundColor: palette.flap,
+                    borderColor: 'rgba(242, 178, 4, 0.45)',
+                  }}
+                  className="absolute inset-x-0 top-14 h-28 rounded-t-2xl border-b-2 shadow-lg flex items-end justify-center"
+                >
+                  <div
+                    className="translate-y-6 flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-xl"
+                    style={{
+                      backgroundColor: '#F2B204',
+                      borderColor: '#FFF5D1',
+                      color: '#142B4D',
+                    }}
+                  >
+                    <Heart className="h-5 w-5 fill-current" />
+                  </div>
+                </motion.div>
+              </div>
+
+              {!isPlaying && !isFadingOut && (
+                <button
+                  type="button"
+                  onClick={handleTapEnvelope}
+                  className="min-h-[46px] rounded-lg px-7 py-3 text-sm font-semibold shadow-lg transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--accent-gold)',
+                    color: '#142B4D',
+                  }}
+                >
+                  اضغط لفتح الدعوة — {config.groomName} و{config.brideName}
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  }
 
   return (
     <AnimatePresence>
@@ -90,7 +237,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
           transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
           className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#CFA5AA]"
         >
-          {/* Seamless Full-Screen Ambient Backdrop for Wide Desktop Screens */}
           {!videoError && (
             <video
               ref={ambientVideoRef}
@@ -103,7 +249,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
             />
           )}
 
-          {/* Primary Full-Height Envelope Video (crops top/bottom black bars cleanly) */}
           {!videoError ? (
             <div
               onClick={handleTapEnvelope}
@@ -132,7 +277,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
             </div>
           )}
 
-          {/* Soft Overlay Prompt before Playing */}
           {!isPlaying && !isFadingOut && (
             <div className="pointer-events-none absolute inset-x-0 bottom-10 flex flex-col items-center px-6 text-center">
               {guestNameFromUrl && (

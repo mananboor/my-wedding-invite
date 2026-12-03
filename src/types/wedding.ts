@@ -1,5 +1,11 @@
 export type ThemePreset = 'royal' | 'ivory' | 'obsidian';
 
+export type EventTemplatePreset =
+  | 'medical'
+  | 'classic'
+  | 'emerald'
+  | 'obsidian_rose';
+
 export interface WeddingConfig {
   groomName: string;
   brideName: string;
@@ -18,6 +24,22 @@ export interface WeddingConfig {
   whatsappPhone: string;
   theme: ThemePreset;
   requireOfficialInvite: boolean;
+  template?: EventTemplatePreset;
+}
+
+export interface ClientEventRecord {
+  eventId: string;
+  active: boolean;
+  template: EventTemplatePreset;
+  config: WeddingConfig;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClientEventAdminInfo {
+  adminEmail: string;
+  clientPhone: string;
+  packageLabel: string;
 }
 
 export interface RsvpEntry {

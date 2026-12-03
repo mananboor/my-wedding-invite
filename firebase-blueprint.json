@@ -2,7 +2,7 @@
   "entities": {
     "WeddingSettings": {
       "title": "WeddingSettings",
-      "description": "Publicly readable wedding invitation details managed exclusively by the host admin.",
+      "description": "Publicly readable root wedding invitation details managed exclusively by the host admin.",
       "type": "object",
       "properties": {
         "groomName": { "type": "string", "minLength": 1, "maxLength": 60 },
@@ -42,6 +42,86 @@
         "whatsappPhone",
         "theme",
         "requireOfficialInvite",
+        "updatedAt"
+      ]
+    },
+    "ClientEvent": {
+      "title": "ClientEvent",
+      "description": "Multi-tenant client wedding event configuration and visual template preset.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "active": { "type": "boolean" },
+        "template": {
+          "type": "string",
+          "enum": ["medical", "classic", "emerald", "obsidian_rose"]
+        },
+        "groomName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "brideName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "groomFamily": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "brideFamily": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "monogram": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "verse": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "invitationLead": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "eventDateIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "displayDateAr": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "displayTimeAr": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "venueName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "venueAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mapsUrl": { "type": "string", "minLength": 10, "maxLength": 300 },
+        "whatsappPhone": { "type": "string", "maxLength": 30 },
+        "theme": { "type": "string", "enum": ["royal", "ivory", "obsidian"] },
+        "requireOfficialInvite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "eventId",
+        "active",
+        "template",
+        "groomName",
+        "brideName",
+        "groomFamily",
+        "brideFamily",
+        "monogram",
+        "verse",
+        "invitationLead",
+        "eventDateIso",
+        "displayDateAr",
+        "displayTimeAr",
+        "city",
+        "venueName",
+        "venueAddress",
+        "mapsUrl",
+        "whatsappPhone",
+        "theme",
+        "requireOfficialInvite",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClientEventPrivateAdmin": {
+      "title": "ClientEventPrivateAdmin",
+      "description": "Isolated PII document storing the buyer's authorized admin Gmail and package notes.",
+      "type": "object",
+      "properties": {
+        "adminEmail": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 40 },
+        "packageLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "adminEmail",
+        "clientPhone",
+        "packageLabel",
+        "createdAt",
         "updatedAt"
       ]
     },
@@ -109,7 +189,7 @@
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Authorized gatekeeper and host accounts.",
+      "description": "Authorized super-admin accounts.",
       "type": "object",
       "properties": {
         "email": { "type": "string", "minLength": 5, "maxLength": 120 },
@@ -128,19 +208,35 @@
   "firestore": {
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/WeddingSettings" },
-      "description": "Stores the live published wedding invitation settings document (settingId = wedding)."
+      "description": "Root wedding invitation settings document (settingId = wedding)."
     },
     "/passes/{passId}": {
       "schema": { "$ref": "#/entities/DigitalPass" },
-      "description": "Verifiable digital entry passes with unique unpredictable IDs, QR tokens, and check-in tracking."
+      "description": "Root wedding verifiable digital entry passes."
     },
     "/wishes/{wishId}": {
       "schema": { "$ref": "#/entities/GuestWish" },
-      "description": "Public wedding wishes submitted by guests and moderated by the host."
+      "description": "Root wedding public wishes wall."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ClientEvent" },
+      "description": "Multi-tenant client wedding events managed by the platform owner and each event's admin."
+    },
+    "/events/{eventId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/ClientEventPrivateAdmin" },
+      "description": "PII-isolated admin email and client info per event (docId = admin)."
+    },
+    "/events/{eventId}/passes/{passId}": {
+      "schema": { "$ref": "#/entities/DigitalPass" },
+      "description": "Verifiable digital entry passes isolated per client event."
+    },
+    "/events/{eventId}/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/GuestWish" },
+      "description": "Public wishes wall isolated per client event."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Authorized admin/gatekeeper records."
+      "description": "Authorized super-admin records."
     },
     "/test/{docId}": {
       "schema": { "$ref": "#/entities/ConnectionProbe" },

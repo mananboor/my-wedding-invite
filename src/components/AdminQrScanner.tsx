@@ -25,6 +25,7 @@ import {
 } from '../utils/weddingDb';
 
 interface AdminQrScannerProps {
+  eventId?: string | null;
   passes: RsvpEntry[];
   initialVerifyId: string;
 }
@@ -36,6 +37,7 @@ type VerifyLookupState =
   | { kind: 'found'; pass: RsvpEntry };
 
 export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
+  eventId,
   passes,
   initialVerifyId,
 }) => {
@@ -75,7 +77,7 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
 
       // 2. Fallback direct document fetch by passId
       try {
-        const fetched = await fetchPassById(token);
+        const fetched = await fetchPassById(token, eventId);
         if (fetched) {
           setLookup({ kind: 'found', pass: fetched });
         } else {
@@ -85,7 +87,7 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
         setLookup({ kind: 'not_found', query: token });
       }
     },
-    [passes]
+    [passes, eventId]
   );
 
   // Keep currently displayed pass synchronized with live Firestore snapshot updates
@@ -191,7 +193,7 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
   const handleCheckIn = async (passId: string) => {
     setActionBusy(true);
     try {
-      await checkInPass(passId);
+      await checkInPass(passId, eventId);
     } finally {
       setActionBusy(false);
     }
@@ -200,7 +202,7 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
   const handleUndoCheckIn = async (passId: string) => {
     setActionBusy(true);
     try {
-      await undoCheckInPass(passId);
+      await undoCheckInPass(passId, eventId);
     } finally {
       setActionBusy(false);
     }
@@ -211,7 +213,8 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
     try {
       await setPassStatus(
         pass.passId,
-        pass.status === 'active' ? 'revoked' : 'active'
+        pass.status === 'active' ? 'revoked' : 'active',
+        eventId
       );
     } finally {
       setActionBusy(false);
@@ -221,7 +224,7 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
   const handleDelete = async (passId: string) => {
     setActionBusy(true);
     try {
-      await deletePass(passId);
+      await deletePass(passId, eventId);
       if (lookup.kind === 'found' && lookup.pass.passId === passId) {
         setLookup({ kind: 'idle' });
       }
@@ -231,7 +234,7 @@ export const AdminQrScanner: React.FC<AdminQrScannerProps> = ({
   };
 
   const handleCopyPassLink = async (pass: RsvpEntry) => {
-    const url = buildDirectPassInviteUrl(pass.passId, pass.guestName);
+    const url = buildDirectPassInviteUrl(pass.passId, pass.guestName, eventId);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedPassId(pass.passId);

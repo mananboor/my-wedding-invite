@@ -14,10 +14,18 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_WEDDING_CONFIG } from '../data/defaultWedding';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { GuestWishItem, RsvpEntry, WeddingConfig } from '../types/wedding';
+import {
+  ClientEventAdminInfo,
+  ClientEventRecord,
+  EventTemplatePreset,
+  GuestWishItem,
+  RsvpEntry,
+  WeddingConfig,
+} from '../types/wedding';
 
 const SETTINGS_COLLECTION = 'settings';
 const SETTINGS_DOC_ID = 'wedding';
+const EVENTS_COLLECTION = 'events';
 const PASSES_COLLECTION = 'passes';
 const WISHES_COLLECTION = 'wishes';
 
@@ -35,6 +43,30 @@ function randomFromAlphabet(alphabet: string, length: number): string {
   return out;
 }
 
+export function resolveEventSlugFromLocation(): string | null {
+  try {
+    const pathMatch = window.location.pathname.match(
+      /^\/e\/([a-zA-Z0-9\-]{3,48})\/?$/
+    );
+    if (pathMatch?.[1]) {
+      return pathMatch[1].toLowerCase();
+    }
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = (params.get('event') ?? '').trim().toLowerCase();
+    if (/^[a-z0-9\-]{3,48}$/.test(fromQuery)) {
+      return fromQuery;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildEventOriginUrl(eventId?: string | null): URL {
+  const basePath = eventId ? `/e/${encodeURIComponent(eventId)}` : '/';
+  return new URL(basePath, window.location.origin);
+}
+
 export function generatePassIdentifiers(): {
   passId: string;
   passCode: string;
@@ -45,9 +77,11 @@ export function generatePassIdentifiers(): {
   };
 }
 
-export function buildQrVerifyUrl(passId: string): string {
-  const base = `${window.location.origin}${window.location.pathname}`;
-  const url = new URL(base);
+export function buildQrVerifyUrl(
+  passId: string,
+  eventId?: string | null
+): string {
+  const url = buildEventOriginUrl(eventId);
   url.searchParams.set('admin', '1');
   url.searchParams.set('verify', passId);
   return url.toString();
@@ -55,10 +89,10 @@ export function buildQrVerifyUrl(passId: string): string {
 
 export function buildDirectPassInviteUrl(
   passId: string,
-  guestName?: string
+  guestName?: string,
+  eventId?: string | null
 ): string {
-  const base = `${window.location.origin}${window.location.pathname}`;
-  const url = new URL(base);
+  const url = buildEventOriginUrl(eventId);
   url.searchParams.set('pass', passId);
   if (guestName?.trim()) {
     url.searchParams.set('guest', guestName.trim());
@@ -112,11 +146,55 @@ function mapPassDoc(id: string, data: Record<string, unknown>): RsvpEntry {
   };
 }
 
+function mapConfigFields(data: Record<string, unknown>): WeddingConfig {
+  const tpl = String(data.template ?? 'medical') as EventTemplatePreset;
+  const safeTemplate: EventTemplatePreset =
+    tpl === 'classic' || tpl === 'emerald' || tpl === 'obsidian_rose'
+      ? tpl
+      : 'medical';
+  return {
+    ...DEFAULT_WEDDING_CONFIG,
+    groomName: String(data.groomName ?? DEFAULT_WEDDING_CONFIG.groomName),
+    brideName: String(data.brideName ?? DEFAULT_WEDDING_CONFIG.brideName),
+    groomFamily: String(data.groomFamily ?? DEFAULT_WEDDING_CONFIG.groomFamily),
+    brideFamily: String(data.brideFamily ?? DEFAULT_WEDDING_CONFIG.brideFamily),
+    monogram: String(data.monogram ?? DEFAULT_WEDDING_CONFIG.monogram),
+    verse: String(data.verse ?? DEFAULT_WEDDING_CONFIG.verse),
+    invitationLead: String(
+      data.invitationLead ?? DEFAULT_WEDDING_CONFIG.invitationLead
+    ),
+    eventDateIso: String(
+      data.eventDateIso ?? DEFAULT_WEDDING_CONFIG.eventDateIso
+    ),
+    displayDateAr: String(
+      data.displayDateAr ?? DEFAULT_WEDDING_CONFIG.displayDateAr
+    ),
+    displayTimeAr: String(
+      data.displayTimeAr ?? DEFAULT_WEDDING_CONFIG.displayTimeAr
+    ),
+    city: String(data.city ?? DEFAULT_WEDDING_CONFIG.city),
+    venueName: String(data.venueName ?? DEFAULT_WEDDING_CONFIG.venueName),
+    venueAddress: String(
+      data.venueAddress ?? DEFAULT_WEDDING_CONFIG.venueAddress
+    ),
+    mapsUrl: String(data.mapsUrl ?? DEFAULT_WEDDING_CONFIG.mapsUrl),
+    whatsappPhone: String(
+      data.whatsappPhone ?? DEFAULT_WEDDING_CONFIG.whatsappPhone
+    ),
+    theme:
+      data.theme === 'ivory' || data.theme === 'obsidian'
+        ? data.theme
+        : 'royal',
+    requireOfficialInvite: Boolean(data.requireOfficialInvite),
+    template: safeTemplate,
+  };
+}
+
 function truncate(str: string, max: number): string {
   return str.trim().slice(0, max);
 }
 
-function sanitizeSettingsPayload(config: WeddingConfig) {
+function sanitizeBaseFields(config: WeddingConfig) {
   return {
     groomName: truncate(config.groomName || DEFAULT_WEDDING_CONFIG.groomName, 60),
     brideName: truncate(config.brideName || DEFAULT_WEDDING_CONFIG.brideName, 60),
@@ -159,83 +237,136 @@ function sanitizeSettingsPayload(config: WeddingConfig) {
         ? config.theme
         : 'royal',
     requireOfficialInvite: Boolean(config.requireOfficialInvite),
-    updatedAt: serverTimestamp(),
   };
 }
 
-export function subscribePublicSettings(
-  onUpdate: (config: WeddingConfig) => void
+function getPassesCollectionRef(eventId?: string | null) {
+  return eventId
+    ? collection(db, EVENTS_COLLECTION, eventId, PASSES_COLLECTION)
+    : collection(db, PASSES_COLLECTION);
+}
+
+function getPassDocRef(passId: string, eventId?: string | null) {
+  return eventId
+    ? doc(db, EVENTS_COLLECTION, eventId, PASSES_COLLECTION, passId)
+    : doc(db, PASSES_COLLECTION, passId);
+}
+
+function getPassDocPath(passId: string, eventId?: string | null) {
+  return eventId
+    ? `${EVENTS_COLLECTION}/${eventId}/${PASSES_COLLECTION}/${passId}`
+    : `${PASSES_COLLECTION}/${passId}`;
+}
+
+function getWishesCollectionRef(eventId?: string | null) {
+  return eventId
+    ? collection(db, EVENTS_COLLECTION, eventId, WISHES_COLLECTION)
+    : collection(db, WISHES_COLLECTION);
+}
+
+function getWishDocRef(wishId: string, eventId?: string | null) {
+  return eventId
+    ? doc(db, EVENTS_COLLECTION, eventId, WISHES_COLLECTION, wishId)
+    : doc(db, WISHES_COLLECTION, wishId);
+}
+
+function getWishDocPath(wishId: string, eventId?: string | null) {
+  return eventId
+    ? `${EVENTS_COLLECTION}/${eventId}/${WISHES_COLLECTION}/${wishId}`
+    : `${WISHES_COLLECTION}/${wishId}`;
+}
+
+// --- Settings / Event Config Subscriptions ---
+
+export function subscribeEventOrRootConfig(
+  eventId: string | null,
+  onUpdate: (config: WeddingConfig, active: boolean) => void,
+  onNotFound?: () => void
 ): () => void {
-  const path = `${SETTINGS_COLLECTION}/${SETTINGS_DOC_ID}`;
-  const ref = doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID);
+  if (!eventId) {
+    const path = `${SETTINGS_COLLECTION}/${SETTINGS_DOC_ID}`;
+    const ref = doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID);
+    return onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) return;
+        onUpdate(
+          {
+            ...mapConfigFields(snap.data() as Record<string, unknown>),
+            template: 'medical',
+          },
+          true
+        );
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    );
+  }
+
+  const path = `${EVENTS_COLLECTION}/${eventId}`;
+  const ref = doc(db, EVENTS_COLLECTION, eventId);
   return onSnapshot(
     ref,
     (snap) => {
-      if (!snap.exists()) return;
-      const data = snap.data();
-      onUpdate({
-        ...DEFAULT_WEDDING_CONFIG,
-        groomName: String(data.groomName ?? DEFAULT_WEDDING_CONFIG.groomName),
-        brideName: String(data.brideName ?? DEFAULT_WEDDING_CONFIG.brideName),
-        groomFamily: String(
-          data.groomFamily ?? DEFAULT_WEDDING_CONFIG.groomFamily
-        ),
-        brideFamily: String(
-          data.brideFamily ?? DEFAULT_WEDDING_CONFIG.brideFamily
-        ),
-        monogram: String(data.monogram ?? DEFAULT_WEDDING_CONFIG.monogram),
-        verse: String(data.verse ?? DEFAULT_WEDDING_CONFIG.verse),
-        invitationLead: String(
-          data.invitationLead ?? DEFAULT_WEDDING_CONFIG.invitationLead
-        ),
-        eventDateIso: String(
-          data.eventDateIso ?? DEFAULT_WEDDING_CONFIG.eventDateIso
-        ),
-        displayDateAr: String(
-          data.displayDateAr ?? DEFAULT_WEDDING_CONFIG.displayDateAr
-        ),
-        displayTimeAr: String(
-          data.displayTimeAr ?? DEFAULT_WEDDING_CONFIG.displayTimeAr
-        ),
-        city: String(data.city ?? DEFAULT_WEDDING_CONFIG.city),
-        venueName: String(data.venueName ?? DEFAULT_WEDDING_CONFIG.venueName),
-        venueAddress: String(
-          data.venueAddress ?? DEFAULT_WEDDING_CONFIG.venueAddress
-        ),
-        mapsUrl: String(data.mapsUrl ?? DEFAULT_WEDDING_CONFIG.mapsUrl),
-        whatsappPhone: String(
-          data.whatsappPhone ?? DEFAULT_WEDDING_CONFIG.whatsappPhone
-        ),
-        theme:
-          data.theme === 'ivory' || data.theme === 'obsidian'
-            ? data.theme
-            : 'royal',
-        requireOfficialInvite: Boolean(data.requireOfficialInvite),
-      });
+      if (!snap.exists()) {
+        onNotFound?.();
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      onUpdate(mapConfigFields(data), Boolean(data.active));
     },
     (error) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('permission-denied') || msg.includes('Missing or insufficient')) {
+        onNotFound?.();
+        return;
+      }
       handleFirestoreError(error, OperationType.GET, path);
     }
   );
 }
 
-export async function savePublicSettings(config: WeddingConfig): Promise<void> {
-  const path = `${SETTINGS_COLLECTION}/${SETTINGS_DOC_ID}`;
+export async function savePublicSettings(
+  config: WeddingConfig,
+  eventId?: string | null
+): Promise<void> {
+  if (!eventId) {
+    const path = `${SETTINGS_COLLECTION}/${SETTINGS_DOC_ID}`;
+    try {
+      await setDoc(doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID), {
+        ...sanitizeBaseFields(config),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+    return;
+  }
+
+  const path = `${EVENTS_COLLECTION}/${eventId}`;
   try {
-    await setDoc(
-      doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID),
-      sanitizeSettingsPayload(config)
-    );
+    await updateDoc(doc(db, EVENTS_COLLECTION, eventId), {
+      ...sanitizeBaseFields(config),
+      template: config.template ?? 'classic',
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
+// --- Public Wishes Wall ---
+
 export function subscribePublicWishes(
-  onUpdate: (wishes: GuestWishItem[]) => void
+  onUpdate: (wishes: GuestWishItem[]) => void,
+  eventId?: string | null
 ): () => void {
+  const path = eventId
+    ? `${EVENTS_COLLECTION}/${eventId}/${WISHES_COLLECTION}`
+    : WISHES_COLLECTION;
   const q = query(
-    collection(db, WISHES_COLLECTION),
+    getWishesCollectionRef(eventId),
     where('approved', '==', true),
     limit(60)
   );
@@ -261,16 +392,19 @@ export function subscribePublicWishes(
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, WISHES_COLLECTION);
+      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
+
+// --- QR Passes ---
 
 export async function createGuestRsvpAndWish(params: {
   guestName: string;
   attending: 'yes' | 'no';
   guestsCount: number;
   wish: string;
+  eventId?: string | null;
 }): Promise<RsvpEntry> {
   const cleanName = truncate(params.guestName, 80);
   const cleanWish = truncate(params.wish, 300);
@@ -280,9 +414,9 @@ export async function createGuestRsvpAndWish(params: {
       : 0;
   const { passId, passCode } = generatePassIdentifiers();
 
-  const passPath = `${PASSES_COLLECTION}/${passId}`;
+  const passPath = getPassDocPath(passId, params.eventId);
   try {
-    await setDoc(doc(db, PASSES_COLLECTION, passId), {
+    await setDoc(getPassDocRef(passId, params.eventId), {
       passId,
       passCode,
       guestName: cleanName,
@@ -301,9 +435,9 @@ export async function createGuestRsvpAndWish(params: {
 
   if (cleanWish.length >= 2) {
     const wishId = `W_${randomFromAlphabet(ID_ALPHABET, 14)}`;
-    const wishPath = `${WISHES_COLLECTION}/${wishId}`;
+    const wishPath = getWishDocPath(wishId, params.eventId);
     try {
-      await setDoc(doc(db, WISHES_COLLECTION, wishId), {
+      await setDoc(getWishDocRef(wishId, params.eventId), {
         guestName: cleanName,
         attending: params.attending,
         guestsCount: count,
@@ -335,14 +469,15 @@ export async function createGuestRsvpAndWish(params: {
 export async function createHostOfficialPass(params: {
   guestName: string;
   guestsCount: number;
+  eventId?: string | null;
 }): Promise<RsvpEntry> {
   const cleanName = truncate(params.guestName, 80);
   const count = Math.min(10, Math.max(1, Math.floor(params.guestsCount)));
   const { passId, passCode } = generatePassIdentifiers();
-  const passPath = `${PASSES_COLLECTION}/${passId}`;
+  const passPath = getPassDocPath(passId, params.eventId);
 
   try {
-    await setDoc(doc(db, PASSES_COLLECTION, passId), {
+    await setDoc(getPassDocRef(passId, params.eventId), {
       passId,
       passCode,
       guestName: cleanName,
@@ -376,15 +511,16 @@ export async function createHostOfficialPass(params: {
 }
 
 export async function fetchPassById(
-  passId: string
+  passId: string,
+  eventId?: string | null
 ): Promise<RsvpEntry | null> {
   const cleanId = passId.trim();
   if (!/^[a-zA-Z0-9_\-]{14,64}$/.test(cleanId)) {
     return null;
   }
-  const passPath = `${PASSES_COLLECTION}/${cleanId}`;
+  const passPath = getPassDocPath(cleanId, eventId);
   try {
-    const snap = await getDoc(doc(db, PASSES_COLLECTION, cleanId));
+    const snap = await getDoc(getPassDocRef(cleanId, eventId));
     if (!snap.exists()) return null;
     return mapPassDoc(snap.id, snap.data() as Record<string, unknown>);
   } catch (error) {
@@ -393,10 +529,14 @@ export async function fetchPassById(
 }
 
 export function subscribeAllPasses(
-  onUpdate: (passes: RsvpEntry[]) => void
+  onUpdate: (passes: RsvpEntry[]) => void,
+  eventId?: string | null
 ): () => void {
+  const path = eventId
+    ? `${EVENTS_COLLECTION}/${eventId}/${PASSES_COLLECTION}`
+    : PASSES_COLLECTION;
   return onSnapshot(
-    collection(db, PASSES_COLLECTION),
+    getPassesCollectionRef(eventId),
     (snapshot) => {
       const items = snapshot.docs.map((d) =>
         mapPassDoc(d.id, d.data() as Record<string, unknown>)
@@ -408,15 +548,18 @@ export function subscribeAllPasses(
       onUpdate(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, PASSES_COLLECTION);
+      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
 
-export async function checkInPass(passId: string): Promise<void> {
-  const passPath = `${PASSES_COLLECTION}/${passId}`;
+export async function checkInPass(
+  passId: string,
+  eventId?: string | null
+): Promise<void> {
+  const passPath = getPassDocPath(passId, eventId);
   try {
-    await updateDoc(doc(db, PASSES_COLLECTION, passId), {
+    await updateDoc(getPassDocRef(passId, eventId), {
       checkedIn: true,
       checkedInAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -426,10 +569,13 @@ export async function checkInPass(passId: string): Promise<void> {
   }
 }
 
-export async function undoCheckInPass(passId: string): Promise<void> {
-  const passPath = `${PASSES_COLLECTION}/${passId}`;
+export async function undoCheckInPass(
+  passId: string,
+  eventId?: string | null
+): Promise<void> {
+  const passPath = getPassDocPath(passId, eventId);
   try {
-    await updateDoc(doc(db, PASSES_COLLECTION, passId), {
+    await updateDoc(getPassDocRef(passId, eventId), {
       checkedIn: false,
       checkedInAt: null,
       updatedAt: serverTimestamp(),
@@ -441,11 +587,12 @@ export async function undoCheckInPass(passId: string): Promise<void> {
 
 export async function setPassStatus(
   passId: string,
-  status: 'active' | 'revoked'
+  status: 'active' | 'revoked',
+  eventId?: string | null
 ): Promise<void> {
-  const passPath = `${PASSES_COLLECTION}/${passId}`;
+  const passPath = getPassDocPath(passId, eventId);
   try {
-    await updateDoc(doc(db, PASSES_COLLECTION, passId), {
+    await updateDoc(getPassDocRef(passId, eventId), {
       status,
       updatedAt: serverTimestamp(),
     });
@@ -454,11 +601,164 @@ export async function setPassStatus(
   }
 }
 
-export async function deletePass(passId: string): Promise<void> {
-  const passPath = `${PASSES_COLLECTION}/${passId}`;
+export async function deletePass(
+  passId: string,
+  eventId?: string | null
+): Promise<void> {
+  const passPath = getPassDocPath(passId, eventId);
   try {
-    await deleteDoc(doc(db, PASSES_COLLECTION, passId));
+    await deleteDoc(getPassDocRef(passId, eventId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, passPath);
+  }
+}
+
+// --- Multi-Tenant SaaS Platform Functions (Super-Admin & Client Event Admin) ---
+
+export async function verifyEventAdminAccess(eventId: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(
+      doc(db, EVENTS_COLLECTION, eventId, 'private', 'admin')
+    );
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchEventPrivateAdmin(
+  eventId: string
+): Promise<ClientEventAdminInfo | null> {
+  const path = `${EVENTS_COLLECTION}/${eventId}/private/admin`;
+  try {
+    const snap = await getDoc(
+      doc(db, EVENTS_COLLECTION, eventId, 'private', 'admin')
+    );
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      adminEmail: String(data.adminEmail ?? ''),
+      clientPhone: String(data.clientPhone ?? ''),
+      packageLabel: String(data.packageLabel ?? ''),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeAllClientEvents(
+  onUpdate: (events: ClientEventRecord[]) => void
+): () => void {
+  return onSnapshot(
+    collection(db, EVENTS_COLLECTION),
+    (snapshot) => {
+      const list: ClientEventRecord[] = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const config = mapConfigFields(data);
+        return {
+          eventId: d.id,
+          active: Boolean(data.active),
+          template: config.template ?? 'classic',
+          config,
+          createdAt: timestampToIso(data.createdAt),
+          updatedAt: timestampToIso(data.updatedAt),
+        };
+      });
+      list.sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      onUpdate(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, EVENTS_COLLECTION);
+    }
+  );
+}
+
+export async function createClientEvent(params: {
+  eventId: string;
+  template: EventTemplatePreset;
+  config: WeddingConfig;
+  adminEmail: string;
+  clientPhone: string;
+  packageLabel: string;
+}): Promise<void> {
+  const cleanEventId = params.eventId
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48);
+
+  if (!/^[a-z0-9\-]{3,48}$/.test(cleanEventId)) {
+    throw new Error('معرف الرابط يجب أن يحتوي على 3 أحرف إنجليزية على الأقل.');
+  }
+
+  const cleanEmail = params.adminEmail.trim().toLowerCase().slice(0, 120);
+  if (cleanEmail.length < 5 || !cleanEmail.includes('@')) {
+    throw new Error('يرجى إدخال بريد إلكتروني صحيح للعميل.');
+  }
+
+  const eventPath = `${EVENTS_COLLECTION}/${cleanEventId}`;
+  try {
+    await setDoc(doc(db, EVENTS_COLLECTION, cleanEventId), {
+      eventId: cleanEventId,
+      active: true,
+      template: params.template,
+      ...sanitizeBaseFields(params.config),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, eventPath);
+  }
+
+  const adminPath = `${EVENTS_COLLECTION}/${cleanEventId}/private/admin`;
+  try {
+    await setDoc(
+      doc(db, EVENTS_COLLECTION, cleanEventId, 'private', 'admin'),
+      {
+        adminEmail: cleanEmail,
+        clientPhone: truncate(params.clientPhone || '', 40),
+        packageLabel: truncate(params.packageLabel || 'الباقة الاحترافية', 60),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, adminPath);
+  }
+}
+
+export async function setClientEventActive(
+  eventId: string,
+  active: boolean
+): Promise<void> {
+  const path = `${EVENTS_COLLECTION}/${eventId}`;
+  try {
+    await updateDoc(doc(db, EVENTS_COLLECTION, eventId), {
+      active,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteClientEvent(eventId: string): Promise<void> {
+  const adminPath = `${EVENTS_COLLECTION}/${eventId}/private/admin`;
+  try {
+    await deleteDoc(doc(db, EVENTS_COLLECTION, eventId, 'private', 'admin'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, adminPath);
+  }
+
+  const eventPath = `${EVENTS_COLLECTION}/${eventId}`;
+  try {
+    await deleteDoc(doc(db, EVENTS_COLLECTION, eventId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, eventPath);
   }
 }

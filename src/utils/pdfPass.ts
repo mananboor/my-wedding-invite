@@ -14,7 +14,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 export async function downloadTicketPdf(
   config: WeddingConfig,
-  entry: RsvpEntry
+  entry: RsvpEntry,
+  eventId?: string | null
 ): Promise<void> {
   if (document.fonts?.ready) {
     try {
@@ -105,7 +106,7 @@ export async function downloadTicketPdf(
   ctx.strokeRect(boxX, boxY, boxW, boxH);
 
   // Left side QR Card
-  const qrPayload = buildQrVerifyUrl(entry.passId);
+  const qrPayload = buildQrVerifyUrl(entry.passId, eventId);
   const qrDataUrl = await generateQrDataUrl(qrPayload, 240);
   const qrImg = await loadImage(qrDataUrl);
 

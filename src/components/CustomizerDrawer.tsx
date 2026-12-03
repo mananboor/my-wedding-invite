@@ -4,6 +4,7 @@ import {
   CloudUpload,
   Copy,
   Download,
+  Layers,
   Link2,
   LogIn,
   LogOut,
@@ -15,7 +16,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { RsvpEntry, ThemePreset, WeddingConfig } from '../types/wedding';
+import { EVENT_TEMPLATES } from '../data/defaultWedding';
+import {
+  EventTemplatePreset,
+  RsvpEntry,
+  ThemePreset,
+  WeddingConfig,
+} from '../types/wedding';
 import {
   buildPersonalizedInviteUrl,
   exportConfigJson,
@@ -26,10 +33,10 @@ import {
   createHostOfficialPass,
   savePublicSettings,
 } from '../utils/weddingDb';
-import { HOST_ADMIN_EMAIL } from '../firebase';
 import { AdminQrScanner } from './AdminQrScanner';
 
 interface CustomizerDrawerProps {
+  eventId?: string | null;
   isOpen: boolean;
   onClose: () => void;
   config: WeddingConfig;
@@ -37,16 +44,19 @@ interface CustomizerDrawerProps {
   onResetConfig: () => void;
   passes: RsvpEntry[];
   isVerifiedAdmin: boolean;
+  isSuperAdmin: boolean;
   signedInEmail: string | null;
   onSignInAdmin: () => Promise<void>;
   onSignOutAdmin: () => Promise<void>;
   adminAuthError: string;
   initialVerifyId: string;
+  onOpenPlatform: () => void;
 }
 
 type DrawerTab = 'scanner' | 'details' | 'guests' | 'cloudflare';
 
 export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
+  eventId,
   isOpen,
   onClose,
   config,
@@ -54,15 +64,15 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
   onResetConfig,
   passes,
   isVerifiedAdmin,
+  isSuperAdmin,
   signedInEmail,
   onSignInAdmin,
   onSignOutAdmin,
   adminAuthError,
   initialVerifyId,
+  onOpenPlatform,
 }) => {
-  const [activeTab, setActiveTab] = useState<DrawerTab>(
-    initialVerifyId ? 'scanner' : 'scanner'
-  );
+  const [activeTab, setActiveTab] = useState<DrawerTab>('scanner');
   const [customGuestInput, setCustomGuestInput] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
@@ -94,7 +104,10 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
     onChangeConfig({ ...config, [key]: value });
   };
 
-  const generatedGuestUrl = buildPersonalizedInviteUrl(customGuestInput);
+  const generatedGuestUrl = buildPersonalizedInviteUrl(
+    customGuestInput,
+    eventId
+  );
 
   const handleCopyGuestUrl = async () => {
     try {
@@ -121,7 +134,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
     setSavingSettings(true);
     setSettingsSavedMsg('');
     try {
-      await savePublicSettings(nextConfig);
+      await savePublicSettings(nextConfig, eventId);
       setSettingsSavedMsg('تم حفظ ونشر الإعدادات لجميع الضيوف بنجاح');
       window.setTimeout(() => setSettingsSavedMsg(''), 3000);
     } catch {
@@ -144,9 +157,12 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
       const created = await createHostOfficialPass({
         guestName: trimmed,
         guestsCount: vipSeats,
+        eventId,
       });
       setIssuedVipCode(created.passCode);
-      setIssuedVipUrl(buildDirectPassInviteUrl(created.passId, created.guestName));
+      setIssuedVipUrl(
+        buildDirectPassInviteUrl(created.passId, created.guestName, eventId)
+      );
       setVipGuestName('');
     } catch {
       setVipError('تعذر إصدار البطاقة، تأكد من تسجيل الدخول بحساب المشرف.');
@@ -217,7 +233,9 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
               لوحة المشرف وبوابة التحقق (QR)
             </h2>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              فحص بطاقات الضيوف، إصدار الدعوات الرسمية، وتعديل التفاصيل
+              {eventId
+                ? `إدارة مناسبة: /e/${eventId}`
+                : 'فحص بطاقات الضيوف، إصدار الدعوات الرسمية، وتعديل التفاصيل'}
             </p>
           </div>
           <button
@@ -236,7 +254,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
 
         {/* Admin Google Auth Bar */}
         <div
-          className="border-b px-6 py-3"
+          className="border-b px-6 py-3 space-y-2.5"
           style={{
             backgroundColor: 'var(--bg-card)',
             borderColor: 'var(--border-hairline)',
@@ -248,22 +266,38 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <span>متصل كمشرف: {signedInEmail}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => void onSignOutAdmin()}
-                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                style={{ borderColor: 'var(--border-hairline)' }}
-              >
-                <LogOut className="h-3 w-3" />
-                <span>تسجيل الخروج</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenPlatform}
+                    className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-gold)',
+                      color: '#142B4D',
+                    }}
+                  >
+                    <Layers className="h-3 w-3" />
+                    <span>منصة العملاء</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void onSignOutAdmin()}
+                  className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                  style={{ borderColor: 'var(--border-hairline)' }}
+                >
+                  <LogOut className="h-3 w-3" />
+                  <span>خروج</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   {signedInEmail
-                    ? `الحساب (${signedInEmail}) غير مخوّل. سجّل بحساب (${HOST_ADMIN_EMAIL}).`
+                    ? `الحساب (${signedInEmail}) غير مخوّل لإدارة هذه الدعوة.`
                     : 'سجّل الدخول بحساب Google المعتمد للوصول لقائمة البطاقات ومسح الـ QR.'}
                 </p>
                 <div className="flex items-center gap-2">
@@ -388,7 +422,11 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           {activeTab === 'scanner' &&
             (isVerifiedAdmin ? (
-              <AdminQrScanner passes={passes} initialVerifyId={initialVerifyId} />
+              <AdminQrScanner
+                eventId={eventId}
+                passes={passes}
+                initialVerifyId={initialVerifyId}
+              />
             ) : (
               <div
                 className="rounded-2xl border p-6 text-center space-y-4"
@@ -409,8 +447,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   لحماية بيانات المدعوين ومنع أي شخص من التحقق أو تعديل حالة
-                  الدخول، يرجى تسجيل الدخول بحساب المشرف ({HOST_ADMIN_EMAIL})
-                  أولاً.
+                  الدخول، يرجى تسجيل الدخول بحساب المشرف المعتمد أولاً.
                 </p>
                 <button
                   type="button"
@@ -429,6 +466,41 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
 
           {activeTab === 'details' && (
             <>
+              {eventId && (
+                <div>
+                  <span
+                    className="block text-xs font-medium mb-2.5"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    القالب البصري
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {EVENT_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() =>
+                          updateField(
+                            'template',
+                            tpl.id as EventTemplatePreset
+                          )
+                        }
+                        className="rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer text-right"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor:
+                            (config.template ?? 'classic') === tpl.id
+                              ? 'var(--accent-gold)'
+                              : 'var(--border-hairline)',
+                        }}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <span
                   className="block text-xs font-medium mb-2.5"
@@ -736,7 +808,6 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
 
           {activeTab === 'guests' && (
             <div className="space-y-6">
-              {/* Official Invite-Only Toggle */}
               {isVerifiedAdmin && (
                 <div
                   className="rounded-xl border p-4 space-y-3"
@@ -786,7 +857,6 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                 </div>
               )}
 
-              {/* Pre-issue Official VIP Pass */}
               {isVerifiedAdmin && (
                 <form
                   onSubmit={handleIssueVipPass}
@@ -903,7 +973,6 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                 </form>
               )}
 
-              {/* Generic personalized link */}
               <div>
                 <h3 className="font-display text-lg font-bold">
                   مولّد رابط ترحيبي باسم الضيف
@@ -1006,6 +1075,39 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
 
           {activeTab === 'cloudflare' && (
             <div className="space-y-6">
+              {isSuperAdmin && (
+                <div
+                  className="rounded-xl border p-5 space-y-3"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--accent-gold)',
+                  }}
+                >
+                  <h3 className="font-display text-lg font-bold">
+                    منصة إدارة دعوات العملاء (SaaS)
+                  </h3>
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    أنشئ روابط دعوات مستقلة لعملائك الجدد من لوحة واحدة دون
+                    تعديل الكود أو إعادة النشر.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenPlatform}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-gold)',
+                      color: '#142B4D',
+                    }}
+                  >
+                    <Layers className="h-4 w-4" />
+                    <span>فتح لوحة إدارة المنصة الآن</span>
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-start gap-3">
                 <CloudUpload
                   className="h-6 w-6 shrink-0 mt-0.5"
@@ -1064,31 +1166,6 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                       )}
                     </button>
                   </div>
-                </div>
-
-                <div
-                  className="border-t pt-4"
-                  style={{ borderColor: 'var(--border-hairline)' }}
-                >
-                  <p
-                    className="text-xs font-semibold"
-                    style={{ color: 'var(--accent-gold-ink)' }}
-                  >
-                    الخطوة ٠٢
-                  </p>
-                  <p className="mt-1 text-sm font-medium">
-                    الرفع إلى Cloudflare Pages
-                  </p>
-                  <p
-                    className="mt-1 text-xs leading-relaxed"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    من لوحة تحكم Cloudflare اختر Workers &amp; Pages ← Create
-                    application ← Pages، ثم اربط مستودع GitHub. إعدادات البناء:
-                    Build command ={' '}
-                    <code className="font-mono-num">npm run build</code> و Output
-                    directory = <code className="font-mono-num">dist</code>.
-                  </p>
                 </div>
               </div>
 

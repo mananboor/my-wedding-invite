@@ -20,6 +20,7 @@ import {
 import { RevealOnScroll } from './RevealOnScroll';
 
 interface RsvpAndGuestbookProps {
+  eventId?: string | null;
   config: WeddingConfig;
   guestNameFromUrl: string;
   activePass: RsvpEntry | null;
@@ -29,6 +30,7 @@ interface RsvpAndGuestbookProps {
 }
 
 export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
+  eventId,
   config,
   guestNameFromUrl,
   activePass,
@@ -58,7 +60,7 @@ export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
       setQrDataUrl('');
       return;
     }
-    const payload = buildQrVerifyUrl(activePass.passId);
+    const payload = buildQrVerifyUrl(activePass.passId, eventId);
     generateQrDataUrl(payload, 240)
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
@@ -69,7 +71,7 @@ export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activePass]);
+  }, [activePass, eventId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,6 +89,7 @@ export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
         attending,
         guestsCount,
         wish: wish.trim(),
+        eventId,
       });
       onPassCreated(created);
       setWish('');
@@ -506,7 +509,7 @@ export const RsvpAndGuestbook: React.FC<RsvpAndGuestbookProps> = ({
                       onClick={async () => {
                         setPdfDownloading(true);
                         try {
-                          await downloadTicketPdf(config, activePass);
+                          await downloadTicketPdf(config, activePass, eventId);
                           setPdfDone(true);
                           window.setTimeout(() => setPdfDone(false), 3000);
                         } finally {

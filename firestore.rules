@@ -27,20 +27,47 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEventId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 48 && id.matches('^[a-z0-9\\-]+$');
+    }
+
     function isValidPassId(id) {
       return id is string && id.size() >= 14 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isAdmin() {
+    function isSuperAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email == 'mananboor123@gmail.com' ||
+        request.auth.token.email.lower() == 'mananboor123@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
-    function isGuestSelfRsvpOpen() {
+    function isAdmin() {
+      return isSuperAdmin();
+    }
+
+    function isEventAdmin(eventId) {
+      return isSuperAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/events/$(eventId)/private/admin) &&
+        get(/databases/$(database)/documents/events/$(eventId)/private/admin).data.adminEmail == request.auth.token.email.lower()
+      );
+    }
+
+    function isRootSelfRsvpOpen() {
       return !exists(/databases/$(database)/documents/settings/wedding) ||
         get(/databases/$(database)/documents/settings/wedding).data.requireOfficialInvite != true;
+    }
+
+    function isEventSelfRsvpOpen(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId)) &&
+        get(/databases/$(database)/documents/events/$(eventId)).data.active == true &&
+        get(/databases/$(database)/documents/events/$(eventId)).data.requireOfficialInvite != true;
+    }
+
+    function isEventActive(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId)) &&
+        get(/databases/$(database)/documents/events/$(eventId)).data.active == true;
     }
 
     // --- Validation Blueprints ---
@@ -74,6 +101,59 @@ service cloud.firestore {
         data.whatsappPhone is string && data.whatsappPhone.size() <= 30 &&
         data.theme in ['royal', 'ivory', 'obsidian'] &&
         data.requireOfficialInvite is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientEvent(data, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'active', 'template',
+          'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
+          'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
+          'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
+          'theme', 'requireOfficialInvite', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventId', 'active', 'template',
+          'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
+          'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
+          'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
+          'theme', 'requireOfficialInvite', 'createdAt', 'updatedAt'
+        ]) &&
+        data.eventId is string && data.eventId == eventId &&
+        data.active is bool &&
+        data.template in ['medical', 'classic', 'emerald', 'obsidian_rose'] &&
+        data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 60 &&
+        data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 60 &&
+        data.groomFamily is string && data.groomFamily.size() >= 1 && data.groomFamily.size() <= 80 &&
+        data.brideFamily is string && data.brideFamily.size() >= 1 && data.brideFamily.size() <= 80 &&
+        data.monogram is string && data.monogram.size() >= 1 && data.monogram.size() <= 30 &&
+        data.verse is string && data.verse.size() >= 1 && data.verse.size() <= 300 &&
+        data.invitationLead is string && data.invitationLead.size() >= 1 && data.invitationLead.size() <= 500 &&
+        data.eventDateIso is string && data.eventDateIso.size() >= 10 && data.eventDateIso.size() <= 40 &&
+        data.displayDateAr is string && data.displayDateAr.size() >= 1 && data.displayDateAr.size() <= 80 &&
+        data.displayTimeAr is string && data.displayTimeAr.size() >= 1 && data.displayTimeAr.size() <= 80 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+        data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 100 &&
+        data.venueAddress is string && data.venueAddress.size() >= 1 && data.venueAddress.size() <= 200 &&
+        data.mapsUrl is string && data.mapsUrl.size() >= 10 && data.mapsUrl.size() <= 300 &&
+        data.whatsappPhone is string && data.whatsappPhone.size() <= 30 &&
+        data.theme in ['royal', 'ivory', 'obsidian'] &&
+        data.requireOfficialInvite is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEventPrivateAdmin(data) {
+      return data.keys().hasAll([
+          'adminEmail', 'clientPhone', 'packageLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'adminEmail', 'clientPhone', 'packageLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.adminEmail is string && data.adminEmail.size() >= 5 && data.adminEmail.size() <= 120 &&
+        data.clientPhone is string && data.clientPhone.size() <= 40 &&
+        data.packageLabel is string && data.packageLabel.size() <= 60 &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -116,18 +196,12 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    // --- Collection Rules ---
+    // --- Root Wedding Collections (د. مهند و د. نور) ---
 
-    // Wedding public settings (Host-managed)
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && settingId == 'wedding';
       allow list: if false;
-      allow create: if isAdmin() &&
-        isValidId(settingId) &&
-        settingId == 'wedding' &&
-        isValidWeddingSettings(incoming()) &&
-        incoming().updatedAt == request.time;
-      allow update: if isAdmin() &&
+      allow create, update: if isAdmin() &&
         isValidId(settingId) &&
         settingId == 'wedding' &&
         isValidWeddingSettings(incoming()) &&
@@ -135,14 +209,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Verifiable Digital Entry Passes
     match /passes/{passId} {
-      // Single pass lookup allowed only by high-entropy passId or Admin (prevents enumeration)
       allow get: if isAdmin() || isValidPassId(passId);
-      // Listing all passes is strictly Host Admin only
       allow list: if isAdmin();
 
-      // Create: Host can pre-issue VIP passes; Guests can self-register when open RSVP is enabled
       allow create: if isValidPassId(passId) &&
         isValidDigitalPass(incoming(), passId) &&
         incoming().createdAt == request.time &&
@@ -155,11 +225,10 @@ service cloud.firestore {
             incoming().checkedIn == false &&
             incoming().checkedInAt == null &&
             incoming().guestsCount <= 5 &&
-            isGuestSelfRsvpOpen()
+            isRootSelfRsvpOpen()
           )
         );
 
-      // Update: Strictly Host Admin only (gate check-in, seat corrections, revoke/restore)
       allow update: if isAdmin() &&
         isValidPassId(passId) &&
         isValidDigitalPass(incoming(), passId) &&
@@ -169,34 +238,25 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action: Check-in at gate
           (
             existing().checkedIn == false &&
             incoming().checkedIn == true &&
             incoming().checkedInAt == request.time &&
             incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
           ) ||
-          // Action: Undo check-in
           (
             existing().checkedIn == true &&
             incoming().checkedIn == false &&
             incoming().checkedInAt == null &&
             incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
           ) ||
-          // Action: Revoke or restore pass
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          ) ||
-          // Action: Host edits guest name or seat count
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestsCount', 'attending', 'updatedAt'])
-          )
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestsCount', 'attending', 'updatedAt'])
         );
 
       allow delete: if isAdmin() && isValidPassId(passId);
     }
 
-    // Public Guestbook Wishes Wall
     match /wishes/{wishId} {
       allow get: if isAdmin() || (isValidId(wishId) && existing().approved == true);
       allow list: if isAdmin() || existing().approved == true;
@@ -213,6 +273,134 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'wish', 'guestName']);
 
       allow delete: if isAdmin() && isValidId(wishId);
+    }
+
+    // --- Multi-Tenant Commercial Events (/events/{eventId}) ---
+
+    match /events/{eventId} {
+      allow get: if isSuperAdmin() || (isValidEventId(eventId) && (existing().active == true || isEventAdmin(eventId)));
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin() &&
+        isValidEventId(eventId) &&
+        isValidClientEvent(incoming(), eventId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidEventId(eventId) &&
+        isValidClientEvent(incoming(), eventId) &&
+        incoming().eventId == existing().eventId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isEventAdmin(eventId) &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'template', 'groomName', 'brideName', 'groomFamily', 'brideFamily',
+              'monogram', 'verse', 'invitationLead', 'eventDateIso', 'displayDateAr',
+              'displayTimeAr', 'city', 'venueName', 'venueAddress', 'mapsUrl',
+              'whatsappPhone', 'theme', 'requireOfficialInvite', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidEventId(eventId);
+
+      // Isolated PII document storing client admin email
+      match /private/{docId} {
+        allow get: if isValidEventId(eventId) &&
+          docId == 'admin' &&
+          (isSuperAdmin() || (isVerifiedUser() && existing().adminEmail == request.auth.token.email.lower()));
+        allow list: if false;
+        allow create: if isSuperAdmin() &&
+          isValidEventId(eventId) &&
+          docId == 'admin' &&
+          isValidEventPrivateAdmin(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSuperAdmin() &&
+          isValidEventId(eventId) &&
+          docId == 'admin' &&
+          isValidEventPrivateAdmin(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isSuperAdmin() && isValidEventId(eventId) && docId == 'admin';
+      }
+
+      // Per-event Verifiable QR Passes
+      match /passes/{passId} {
+        allow get: if isEventAdmin(eventId) || isValidPassId(passId);
+        allow list: if isEventAdmin(eventId);
+
+        allow create: if isValidEventId(eventId) &&
+          isValidPassId(passId) &&
+          isValidDigitalPass(incoming(), passId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            (isEventAdmin(eventId) && exists(/databases/$(database)/documents/events/$(eventId))) ||
+            (
+              incoming().source == 'guest' &&
+              incoming().status == 'active' &&
+              incoming().checkedIn == false &&
+              incoming().checkedInAt == null &&
+              incoming().guestsCount <= 5 &&
+              isEventSelfRsvpOpen(eventId)
+            )
+          );
+
+        allow update: if isEventAdmin(eventId) &&
+          isValidEventId(eventId) &&
+          isValidPassId(passId) &&
+          isValidDigitalPass(incoming(), passId) &&
+          incoming().passId == existing().passId &&
+          incoming().passCode == existing().passCode &&
+          incoming().source == existing().source &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              existing().checkedIn == false &&
+              incoming().checkedIn == true &&
+              incoming().checkedInAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
+            ) ||
+            (
+              existing().checkedIn == true &&
+              incoming().checkedIn == false &&
+              incoming().checkedInAt == null &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
+            ) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestsCount', 'attending', 'updatedAt'])
+          );
+
+        allow delete: if isEventAdmin(eventId) && isValidEventId(eventId) && isValidPassId(passId);
+      }
+
+      // Per-event Guestbook Wishes Wall
+      match /wishes/{wishId} {
+        allow get: if isEventAdmin(eventId) || (isValidId(wishId) && existing().approved == true);
+        allow list: if isEventAdmin(eventId) || existing().approved == true;
+
+        allow create: if isValidEventId(eventId) &&
+          isValidId(wishId) &&
+          isValidGuestWish(incoming()) &&
+          incoming().createdAt == request.time &&
+          isEventActive(eventId) &&
+          (isEventAdmin(eventId) || incoming().approved == true);
+
+        allow update: if isEventAdmin(eventId) &&
+          isValidEventId(eventId) &&
+          isValidId(wishId) &&
+          isValidGuestWish(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'wish', 'guestName']);
+
+        allow delete: if isEventAdmin(eventId) && isValidEventId(eventId) && isValidId(wishId);
+      }
     }
 
     // Admins registry

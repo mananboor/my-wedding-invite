@@ -54,17 +54,16 @@ export function downloadCalendarIcs(config: WeddingConfig): void {
   URL.revokeObjectURL(url);
 }
 
-export function buildPersonalizedInviteUrl(guestName: string): string {
-  const url = new URL(window.location.href);
-  url.searchParams.delete('admin');
-  url.searchParams.delete('host');
-  url.searchParams.delete('verify');
-  url.searchParams.delete('pass');
+export function buildPersonalizedInviteUrl(
+  guestName: string,
+  eventId?: string | null
+): string {
+  const url = eventId
+    ? new URL(`/e/${encodeURIComponent(eventId)}`, window.location.origin)
+    : new URL('/', window.location.origin);
   const trimmed = guestName.trim();
   if (trimmed) {
     url.searchParams.set('guest', trimmed);
-  } else {
-    url.searchParams.delete('guest');
   }
   return url.toString();
 }
