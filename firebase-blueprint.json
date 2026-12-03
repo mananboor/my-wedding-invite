@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "WeddingSettings": {
+      "title": "WeddingSettings",
+      "description": "Publicly readable wedding invitation details managed exclusively by the host admin.",
+      "type": "object",
+      "properties": {
+        "groomName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "brideName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "groomFamily": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "brideFamily": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "monogram": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "verse": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "invitationLead": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "eventDateIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "displayDateAr": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "displayTimeAr": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "venueName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "venueAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mapsUrl": { "type": "string", "minLength": 10, "maxLength": 300 },
+        "whatsappPhone": { "type": "string", "maxLength": 30 },
+        "theme": { "type": "string", "enum": ["royal", "ivory", "obsidian"] },
+        "requireOfficialInvite": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "groomName",
+        "brideName",
+        "groomFamily",
+        "brideFamily",
+        "monogram",
+        "verse",
+        "invitationLead",
+        "eventDateIso",
+        "displayDateAr",
+        "displayTimeAr",
+        "city",
+        "venueName",
+        "venueAddress",
+        "mapsUrl",
+        "whatsappPhone",
+        "theme",
+        "requireOfficialInvite",
+        "updatedAt"
+      ]
+    },
+    "DigitalPass": {
+      "title": "DigitalPass",
+      "description": "Verifiable digital wedding entry pass backed by QR code and host check-in state.",
+      "type": "object",
+      "properties": {
+        "passId": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "passCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^MN-[A-Z0-9]{4,10}$"
+        },
+        "guestName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "attending": { "type": "string", "enum": ["yes", "no"] },
+        "guestsCount": { "type": "integer" },
+        "source": { "type": "string", "enum": ["guest", "host"] },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "checkedIn": { "type": "boolean" },
+        "checkedInAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "passId",
+        "passCode",
+        "guestName",
+        "attending",
+        "guestsCount",
+        "source",
+        "status",
+        "checkedIn",
+        "checkedInAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuestWish": {
+      "title": "GuestWish",
+      "description": "Public congratulatory guestbook wish displayed on the invitation wall.",
+      "type": "object",
+      "properties": {
+        "guestName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "attending": { "type": "string", "enum": ["yes", "no"] },
+        "guestsCount": { "type": "integer" },
+        "wish": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "guestName",
+        "attending",
+        "guestsCount",
+        "wish",
+        "approved",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized gatekeeper and host accounts.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["host"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "ConnectionProbe": {
+      "title": "ConnectionProbe",
+      "description": "Read-only connection probe path used to verify Firestore reachability.",
+      "type": "object",
+      "properties": {}
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WeddingSettings" },
+      "description": "Stores the live published wedding invitation settings document (settingId = wedding)."
+    },
+    "/passes/{passId}": {
+      "schema": { "$ref": "#/entities/DigitalPass" },
+      "description": "Verifiable digital entry passes with unique unpredictable IDs, QR tokens, and check-in tracking."
+    },
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/GuestWish" },
+      "description": "Public wedding wishes submitted by guests and moderated by the host."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin/gatekeeper records."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionProbe" },
+      "description": "Read-only server connection check path."
+    }
+  }
+}

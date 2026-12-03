@@ -1,0 +1,230 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPassId(id) {
+      return id is string && id.size() >= 14 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mananboor123@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isGuestSelfRsvpOpen() {
+      return !exists(/databases/$(database)/documents/settings/wedding) ||
+        get(/databases/$(database)/documents/settings/wedding).data.requireOfficialInvite != true;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidWeddingSettings(data) {
+      return data.keys().hasAll([
+          'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
+          'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
+          'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
+          'theme', 'requireOfficialInvite', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
+          'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
+          'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
+          'theme', 'requireOfficialInvite', 'updatedAt'
+        ]) &&
+        data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 60 &&
+        data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 60 &&
+        data.groomFamily is string && data.groomFamily.size() >= 1 && data.groomFamily.size() <= 80 &&
+        data.brideFamily is string && data.brideFamily.size() >= 1 && data.brideFamily.size() <= 80 &&
+        data.monogram is string && data.monogram.size() >= 1 && data.monogram.size() <= 30 &&
+        data.verse is string && data.verse.size() >= 1 && data.verse.size() <= 300 &&
+        data.invitationLead is string && data.invitationLead.size() >= 1 && data.invitationLead.size() <= 500 &&
+        data.eventDateIso is string && data.eventDateIso.size() >= 10 && data.eventDateIso.size() <= 40 &&
+        data.displayDateAr is string && data.displayDateAr.size() >= 1 && data.displayDateAr.size() <= 80 &&
+        data.displayTimeAr is string && data.displayTimeAr.size() >= 1 && data.displayTimeAr.size() <= 80 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+        data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 100 &&
+        data.venueAddress is string && data.venueAddress.size() >= 1 && data.venueAddress.size() <= 200 &&
+        data.mapsUrl is string && data.mapsUrl.size() >= 10 && data.mapsUrl.size() <= 300 &&
+        data.whatsappPhone is string && data.whatsappPhone.size() <= 30 &&
+        data.theme in ['royal', 'ivory', 'obsidian'] &&
+        data.requireOfficialInvite is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDigitalPass(data, passId) {
+      return data.keys().hasAll([
+          'passId', 'passCode', 'guestName', 'attending', 'guestsCount',
+          'source', 'status', 'checkedIn', 'checkedInAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'passId', 'passCode', 'guestName', 'attending', 'guestsCount',
+          'source', 'status', 'checkedIn', 'checkedInAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.passId is string && data.passId == passId &&
+        data.passCode is string && data.passCode.size() >= 6 && data.passCode.size() <= 16 &&
+        data.passCode.matches('^MN-[A-Z0-9]{4,10}$') &&
+        data.guestName is string && data.guestName.size() >= 2 && data.guestName.size() <= 80 &&
+        data.attending in ['yes', 'no'] &&
+        data.guestsCount is int &&
+        ((data.attending == 'no' && data.guestsCount == 0) || (data.attending == 'yes' && data.guestsCount >= 1 && data.guestsCount <= 10)) &&
+        data.source in ['guest', 'host'] &&
+        data.status in ['active', 'revoked'] &&
+        data.checkedIn is bool &&
+        ((data.checkedIn == false && data.checkedInAt == null) || (data.checkedIn == true && data.checkedInAt is timestamp)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGuestWish(data) {
+      return data.keys().hasAll([
+          'guestName', 'attending', 'guestsCount', 'wish', 'approved', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'guestName', 'attending', 'guestsCount', 'wish', 'approved', 'createdAt'
+        ]) &&
+        data.guestName is string && data.guestName.size() >= 2 && data.guestName.size() <= 80 &&
+        data.attending in ['yes', 'no'] &&
+        data.guestsCount is int && data.guestsCount >= 0 && data.guestsCount <= 10 &&
+        data.wish is string && data.wish.size() >= 2 && data.wish.size() <= 300 &&
+        data.approved is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Wedding public settings (Host-managed)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'wedding';
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'wedding' &&
+        isValidWeddingSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'wedding' &&
+        isValidWeddingSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Verifiable Digital Entry Passes
+    match /passes/{passId} {
+      // Single pass lookup allowed only by high-entropy passId or Admin (prevents enumeration)
+      allow get: if isAdmin() || isValidPassId(passId);
+      // Listing all passes is strictly Host Admin only
+      allow list: if isAdmin();
+
+      // Create: Host can pre-issue VIP passes; Guests can self-register when open RSVP is enabled
+      allow create: if isValidPassId(passId) &&
+        isValidDigitalPass(incoming(), passId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().source == 'guest' &&
+            incoming().status == 'active' &&
+            incoming().checkedIn == false &&
+            incoming().checkedInAt == null &&
+            incoming().guestsCount <= 5 &&
+            isGuestSelfRsvpOpen()
+          )
+        );
+
+      // Update: Strictly Host Admin only (gate check-in, seat corrections, revoke/restore)
+      allow update: if isAdmin() &&
+        isValidPassId(passId) &&
+        isValidDigitalPass(incoming(), passId) &&
+        incoming().passId == existing().passId &&
+        incoming().passCode == existing().passCode &&
+        incoming().source == existing().source &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Check-in at gate
+          (
+            existing().checkedIn == false &&
+            incoming().checkedIn == true &&
+            incoming().checkedInAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
+          ) ||
+          // Action: Undo check-in
+          (
+            existing().checkedIn == true &&
+            incoming().checkedIn == false &&
+            incoming().checkedInAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
+          ) ||
+          // Action: Revoke or restore pass
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action: Host edits guest name or seat count
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestsCount', 'attending', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidPassId(passId);
+    }
+
+    // Public Guestbook Wishes Wall
+    match /wishes/{wishId} {
+      allow get: if isAdmin() || (isValidId(wishId) && existing().approved == true);
+      allow list: if isAdmin() || existing().approved == true;
+
+      allow create: if isValidId(wishId) &&
+        isValidGuestWish(incoming()) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || incoming().approved == true);
+
+      allow update: if isAdmin() &&
+        isValidId(wishId) &&
+        isValidGuestWish(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'wish', 'guestName']);
+
+      allow delete: if isAdmin() && isValidId(wishId);
+    }
+
+    // Admins registry
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Server connectivity probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

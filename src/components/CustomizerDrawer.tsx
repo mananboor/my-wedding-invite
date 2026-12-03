@@ -1,13 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  X,
-  Copy,
   Check,
-  Download,
-  RotateCcw,
-  Upload,
-  Link2,
   CloudUpload,
+  Copy,
+  Download,
+  Link2,
+  LogIn,
+  LogOut,
+  QrCode,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  TicketPlus,
+  Upload,
+  X,
 } from 'lucide-react';
 import { RsvpEntry, ThemePreset, WeddingConfig } from '../types/wedding';
 import {
@@ -15,6 +21,13 @@ import {
   exportConfigJson,
   exportRsvpsCsv,
 } from '../utils/calendarAndShare';
+import {
+  buildDirectPassInviteUrl,
+  createHostOfficialPass,
+  savePublicSettings,
+} from '../utils/weddingDb';
+import { HOST_ADMIN_EMAIL } from '../firebase';
+import { AdminQrScanner } from './AdminQrScanner';
 
 interface CustomizerDrawerProps {
   isOpen: boolean;
@@ -22,10 +35,16 @@ interface CustomizerDrawerProps {
   config: WeddingConfig;
   onChangeConfig: (next: WeddingConfig) => void;
   onResetConfig: () => void;
-  entries: RsvpEntry[];
+  passes: RsvpEntry[];
+  isVerifiedAdmin: boolean;
+  signedInEmail: string | null;
+  onSignInAdmin: () => Promise<void>;
+  onSignOutAdmin: () => Promise<void>;
+  adminAuthError: string;
+  initialVerifyId: string;
 }
 
-type DrawerTab = 'details' | 'guests' | 'cloudflare';
+type DrawerTab = 'scanner' | 'details' | 'guests' | 'cloudflare';
 
 export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
   isOpen,
@@ -33,13 +52,38 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
   config,
   onChangeConfig,
   onResetConfig,
-  entries,
+  passes,
+  isVerifiedAdmin,
+  signedInEmail,
+  onSignInAdmin,
+  onSignOutAdmin,
+  adminAuthError,
+  initialVerifyId,
 }) => {
-  const [activeTab, setActiveTab] = useState<DrawerTab>('details');
+  const [activeTab, setActiveTab] = useState<DrawerTab>(
+    initialVerifyId ? 'scanner' : 'scanner'
+  );
   const [customGuestInput, setCustomGuestInput] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [importError, setImportError] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
+
+  // Host pre-issued official pass state
+  const [vipGuestName, setVipGuestName] = useState('');
+  const [vipSeats, setVipSeats] = useState(2);
+  const [issuingVip, setIssuingVip] = useState(false);
+  const [issuedVipUrl, setIssuedVipUrl] = useState('');
+  const [issuedVipCode, setIssuedVipCode] = useState('');
+  const [copiedVipUrl, setCopiedVipUrl] = useState(false);
+  const [vipError, setVipError] = useState('');
+
+  useEffect(() => {
+    if (initialVerifyId) {
+      setActiveTab('scanner');
+    }
+  }, [initialVerifyId]);
 
   if (!isOpen) return null;
 
@@ -67,6 +111,56 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
       await navigator.clipboard.writeText('npm run build');
       setCopiedCmd(true);
       window.setTimeout(() => setCopiedCmd(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handlePublishSettings = async (nextConfig = config) => {
+    if (!isVerifiedAdmin) return;
+    setSavingSettings(true);
+    setSettingsSavedMsg('');
+    try {
+      await savePublicSettings(nextConfig);
+      setSettingsSavedMsg('تم حفظ ونشر الإعدادات لجميع الضيوف بنجاح');
+      window.setTimeout(() => setSettingsSavedMsg(''), 3000);
+    } catch {
+      setSettingsSavedMsg('تعذر الحفظ في قاعدة البيانات، يرجى المحاولة مجدداً.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleIssueVipPass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = vipGuestName.trim();
+    if (trimmed.length < 2) {
+      setVipError('يرجى كتابة اسم الضيف الكامل.');
+      return;
+    }
+    setVipError('');
+    setIssuingVip(true);
+    try {
+      const created = await createHostOfficialPass({
+        guestName: trimmed,
+        guestsCount: vipSeats,
+      });
+      setIssuedVipCode(created.passCode);
+      setIssuedVipUrl(buildDirectPassInviteUrl(created.passId, created.guestName));
+      setVipGuestName('');
+    } catch {
+      setVipError('تعذر إصدار البطاقة، تأكد من تسجيل الدخول بحساب المشرف.');
+    } finally {
+      setIssuingVip(false);
+    }
+  };
+
+  const handleCopyVipUrl = async () => {
+    if (!issuedVipUrl) return;
+    try {
+      await navigator.clipboard.writeText(issuedVipUrl);
+      setCopiedVipUrl(true);
+      window.setTimeout(() => setCopiedVipUrl(false), 2000);
     } catch {
       // Ignore clipboard failures
     }
@@ -103,7 +197,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
       className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="استوديو تخصيص الدعوة والنشر"
+      aria-label="لوحة المشرف وفحص البطاقات"
     >
       <div
         className="flex h-full w-full max-w-xl flex-col border-r shadow-2xl"
@@ -120,16 +214,16 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
         >
           <div>
             <h2 className="font-display text-xl font-bold">
-              استوديو تخصيص الدعوة
+              لوحة المشرف وبوابة التحقق (QR)
             </h2>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              عدّل البيانات وشاهد المعاينة مباشرة قبل النشر على كلاودفلير
+              فحص بطاقات الضيوف، إصدار الدعوات الرسمية، وتعديل التفاصيل
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق الاستوديو"
+            aria-label="إغلاق اللوحة"
             className="flex h-10 w-10 items-center justify-center rounded-lg border transition-colors cursor-pointer"
             style={{
               borderColor: 'var(--border-hairline)',
@@ -140,13 +234,79 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
           </button>
         </div>
 
-        {/* Segmented Tabs */}
+        {/* Admin Google Auth Bar */}
         <div
           className="border-b px-6 py-3"
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            borderColor: 'var(--border-hairline)',
+          }}
+        >
+          {isVerifiedAdmin ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-700 font-semibold">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span>متصل كمشرف: {signedInEmail}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onSignOutAdmin()}
+                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
+                <LogOut className="h-3 w-3" />
+                <span>تسجيل الخروج</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  {signedInEmail
+                    ? `الحساب (${signedInEmail}) غير مخوّل. سجّل بحساب (${HOST_ADMIN_EMAIL}).`
+                    : 'سجّل الدخول بحساب Google المعتمد للوصول لقائمة البطاقات ومسح الـ QR.'}
+                </p>
+                <div className="flex items-center gap-2">
+                  {signedInEmail && (
+                    <button
+                      type="button"
+                      onClick={() => void onSignOutAdmin()}
+                      className="rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      تبديل الحساب
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void onSignInAdmin()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-gold)',
+                      color: '#142B4D',
+                    }}
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>دخول المشرف (Google)</span>
+                  </button>
+                </div>
+              </div>
+              {adminAuthError && (
+                <p className="text-xs font-medium text-red-700">
+                  {adminAuthError}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Segmented Tabs */}
+        <div
+          className="border-b px-4 py-3 sm:px-6"
           style={{ borderColor: 'var(--border-hairline)' }}
         >
           <div
-            className="grid grid-cols-3 gap-1 rounded-xl p-1 border"
+            className="grid grid-cols-4 gap-1 rounded-xl p-1 border"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-hairline)',
@@ -154,25 +314,26 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
           >
             <button
               type="button"
-              onClick={() => setActiveTab('details')}
-              className="min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+              onClick={() => setActiveTab('scanner')}
+              className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
               style={{
                 backgroundColor:
-                  activeTab === 'details'
+                  activeTab === 'scanner'
                     ? 'var(--accent-primary)'
                     : 'transparent',
                 color:
-                  activeTab === 'details'
+                  activeTab === 'scanner'
                     ? 'var(--accent-on-primary)'
                     : 'var(--text-secondary)',
               }}
             >
-              التفاصيل والمظهر
+              <QrCode className="h-3.5 w-3.5 hidden sm:inline" />
+              <span>فحص QR</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('guests')}
-              className="min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+              className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
               style={{
                 backgroundColor:
                   activeTab === 'guests'
@@ -184,12 +345,29 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                     : 'var(--text-secondary)',
               }}
             >
-              روابط الضيوف
+              الضيوف
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('details')}
+              className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+              style={{
+                backgroundColor:
+                  activeTab === 'details'
+                    ? 'var(--accent-primary)'
+                    : 'transparent',
+                color:
+                  activeTab === 'details'
+                    ? 'var(--accent-on-primary)'
+                    : 'var(--text-secondary)',
+              }}
+            >
+              التفاصيل
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('cloudflare')}
-              className="min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+              className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
               style={{
                 backgroundColor:
                   activeTab === 'cloudflare'
@@ -201,13 +379,54 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                     : 'var(--text-secondary)',
               }}
             >
-              النشر على Cloudflare
+              النشر
             </button>
           </div>
         </div>
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+          {activeTab === 'scanner' &&
+            (isVerifiedAdmin ? (
+              <AdminQrScanner passes={passes} initialVerifyId={initialVerifyId} />
+            ) : (
+              <div
+                className="rounded-2xl border p-6 text-center space-y-4"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border-hairline)',
+                }}
+              >
+                <QrCode
+                  className="mx-auto h-10 w-10"
+                  style={{ color: 'var(--accent-gold-ink)' }}
+                />
+                <h3 className="font-display text-xl font-bold">
+                  بوابة فحص البطاقات محمية
+                </h3>
+                <p
+                  className="text-sm leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  لحماية بيانات المدعوين ومنع أي شخص من التحقق أو تعديل حالة
+                  الدخول، يرجى تسجيل الدخول بحساب المشرف ({HOST_ADMIN_EMAIL})
+                  أولاً.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void onSignInAdmin()}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--accent-gold)',
+                    color: '#142B4D',
+                  }}
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>تسجيل الدخول بحساب Google</span>
+                </button>
+              </div>
+            ))}
+
           {activeTab === 'details' && (
             <>
               <div>
@@ -482,42 +701,219 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                   }}
                 />
               </div>
+
+              {isVerifiedAdmin && (
+                <div className="pt-2 space-y-2">
+                  <button
+                    type="button"
+                    disabled={savingSettings}
+                    onClick={() => void handlePublishSettings()}
+                    className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold cursor-pointer disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--accent-gold)',
+                      color: '#142B4D',
+                    }}
+                  >
+                    <Save className="h-4 w-4" />
+                    <span>
+                      {savingSettings
+                        ? 'جارٍ الحفظ في السحابة...'
+                        : 'حفظ ونشر التعديلات لجميع الضيوف'}
+                    </span>
+                  </button>
+                  {settingsSavedMsg && (
+                    <p
+                      className="text-xs text-center font-medium"
+                      style={{ color: 'var(--accent-gold-ink)' }}
+                    >
+                      {settingsSavedMsg}
+                    </p>
+                  )}
+                </div>
+              )}
             </>
           )}
 
           {activeTab === 'guests' && (
             <div className="space-y-6">
-              <div>
-                <h3 className="font-display text-xl font-bold">
-                  مولّد روابط الضيوف الشخصية
-                </h3>
-                <p
-                  className="mt-1.5 text-sm leading-relaxed"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  اكتب اسم الضيف أو العائلة لتوليد رابط دعوة مخصص يرحب بالضيف
-                  باسمه مباشرة على واجهة الظرف وفي نموذج تأكيد الحضور.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  className="block text-xs font-medium mb-1.5"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  اسم الضيف المدعو
-                </label>
-                <input
-                  type="text"
-                  value={customGuestInput}
-                  onChange={(e) => setCustomGuestInput(e.target.value)}
-                  placeholder="مثال: د. طارق أحمد"
-                  className="w-full rounded-lg border px-4 py-3 text-sm"
+              {/* Official Invite-Only Toggle */}
+              {isVerifiedAdmin && (
+                <div
+                  className="rounded-xl border p-4 space-y-3"
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-hairline)',
                   }}
-                />
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold">
+                        قصر الحجز على البطاقات الصادرة منك فقط
+                      </h3>
+                      <p
+                        className="mt-1 text-xs leading-relaxed"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        عند تفعيله، لن يستطيع أي زائر غريب إنشاء بطاقة لنفسه؛
+                        ستظهر البطاقات فقط لمن ترسل له رابط بطاقة رسمية مُصدرة من
+                        هنا.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = {
+                          ...config,
+                          requireOfficialInvite: !config.requireOfficialInvite,
+                        };
+                        onChangeConfig(next);
+                        void handlePublishSettings(next);
+                      }}
+                      className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: config.requireOfficialInvite
+                          ? '#047857'
+                          : 'var(--bg-card-solid)',
+                        color: config.requireOfficialInvite
+                          ? '#FFFFFF'
+                          : 'var(--text-primary)',
+                        border: '1px solid var(--border-hairline)',
+                      }}
+                    >
+                      {config.requireOfficialInvite ? 'مُفعّل 🔒' : 'مفتوح للضيوف'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Pre-issue Official VIP Pass */}
+              {isVerifiedAdmin && (
+                <form
+                  onSubmit={handleIssueVipPass}
+                  className="rounded-xl border p-4 space-y-4"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                >
+                  <div className="flex items-center gap-2">
+                    <TicketPlus
+                      className="h-5 w-5"
+                      style={{ color: 'var(--accent-gold-ink)' }}
+                    />
+                    <h3 className="font-display text-lg font-bold">
+                      إصدار بطاقة رسمية معتمدة برمز QR
+                    </h3>
+                  </div>
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    أصدر بطاقة رسمية باسم الضيف وعدد مقاعده وأرسل له رابطها
+                    المباشر لكي لا يحتاج لتعبئة نموذج.
+                  </p>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <input
+                      type="text"
+                      value={vipGuestName}
+                      onChange={(e) => setVipGuestName(e.target.value)}
+                      placeholder="اسم الضيف أو العائلة"
+                      className="sm:col-span-2 rounded-lg border px-3 py-2.5 text-sm"
+                      style={{
+                        backgroundColor: 'var(--bg-card-solid)',
+                        borderColor: 'var(--border-hairline)',
+                      }}
+                    />
+                    <select
+                      value={vipSeats}
+                      onChange={(e) => setVipSeats(Number(e.target.value))}
+                      className="rounded-lg border px-3 py-2.5 text-sm font-mono-num"
+                      style={{
+                        backgroundColor: 'var(--bg-card-solid)',
+                        borderColor: 'var(--border-hairline)',
+                      }}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                        <option key={n} value={n}>
+                          {n} مقعد
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {vipError && (
+                    <p className="text-xs text-red-700 font-medium">{vipError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={issuingVip}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-gold)',
+                      color: '#142B4D',
+                    }}
+                  >
+                    <TicketPlus className="h-4 w-4" />
+                    <span>
+                      {issuingVip
+                        ? 'جارٍ الإصدار...'
+                        : 'إصدار بطاقة وحفظها في السجل'}
+                    </span>
+                  </button>
+
+                  {issuedVipUrl && (
+                    <div
+                      className="rounded-lg border p-3 space-y-2"
+                      style={{
+                        backgroundColor: 'var(--bg-card-solid)',
+                        borderColor: 'var(--accent-gold)',
+                      }}
+                    >
+                      <p className="text-xs font-semibold">
+                        تم إصدار البطاقة ({issuedVipCode}) — انسخ الرابط للضيف:
+                      </p>
+                      <p
+                        dir="ltr"
+                        className="break-all text-[11px] font-mono-num opacity-80"
+                      >
+                        {issuedVipUrl}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyVipUrl()}
+                        className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium cursor-pointer"
+                        style={{ borderColor: 'var(--border-hairline)' }}
+                      >
+                        {copiedVipUrl ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>تم النسخ</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>نسخ رابط البطاقة الرسمية</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </form>
+              )}
+
+              {/* Generic personalized link */}
+              <div>
+                <h3 className="font-display text-lg font-bold">
+                  مولّد رابط ترحيبي باسم الضيف
+                </h3>
+                <p
+                  className="mt-1 text-xs leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  يرحب بالضيف باسمه على الظرف ونموذج تأكيد الحضور.
+                </p>
               </div>
 
               <div
@@ -527,6 +923,17 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                   borderColor: 'var(--border-hairline)',
                 }}
               >
+                <input
+                  type="text"
+                  value={customGuestInput}
+                  onChange={(e) => setCustomGuestInput(e.target.value)}
+                  placeholder="مثال: د. طارق أحمد"
+                  className="w-full rounded-lg border px-4 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: 'var(--bg-card-solid)',
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                />
                 <div
                   className="flex items-center gap-2 text-xs"
                   style={{ color: 'var(--text-muted)' }}
@@ -548,10 +955,10 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyGuestUrl}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold cursor-pointer"
                   style={{
-                    backgroundColor: 'var(--accent-gold)',
-                    color: '#142B4D',
+                    backgroundColor: 'var(--bg-card-solid)',
+                    borderColor: 'var(--border-hairline)',
                   }}
                 >
                   {copiedLink ? (
@@ -573,18 +980,17 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                 style={{ borderColor: 'var(--border-hairline)' }}
               >
                 <h4 className="text-sm font-semibold mb-2">
-                  تصدير قائمة تأكيدات الحضور
+                  تصدير قائمة البطاقات والحضور
                 </h4>
                 <p
                   className="text-xs mb-4"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  حمّل جدولاً بأسماء جميع المؤكدين والمعتذرين وعدد المرافقين
-                  بصيغة CSV متوافقة مع Excel.
+                  حمّل جدولاً بأسماء جميع أصحاب البطاقات وعدد المقاعد بصيغة CSV.
                 </p>
                 <button
                   type="button"
-                  onClick={() => exportRsvpsCsv(entries)}
+                  onClick={() => exportRsvpsCsv(passes)}
                   className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: 'var(--bg-card)',
@@ -613,8 +1019,8 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
                     className="mt-1 text-sm leading-relaxed"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    هذه الدعوة مبنية كتطبيق ويب ساكن بالكامل ولا تحتاج إلى خادم
-                    قواعد بيانات للنشر.
+                    التطبيق يعمل بقاعدة بيانات Firebase السحابية للتحقق من
+                    البطاقات، ويُنشر كواجهة سريعة عبر Cloudflare Pages.
                   </p>
                 </div>
               </div>
@@ -753,7 +1159,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
               color: '#142B4D',
             }}
           >
-            حفظ وإغلاق المعاينة
+            إغلاق اللوحة
           </button>
         </div>
       </div>

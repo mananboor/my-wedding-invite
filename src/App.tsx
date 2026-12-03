@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { MedicalBackdrop } from './components/MedicalBackdrop';
 import { MedicalFallingOverlay } from './components/MedicalFallingOverlay';
 import { DoorUnlockGate } from './components/DoorUnlockGate';
@@ -13,10 +14,22 @@ import {
   DEFAULT_WEDDING_CONFIG,
   INITIAL_GUESTBOOK_ENTRIES,
 } from './data/defaultWedding';
-import { RsvpEntry, WeddingConfig } from './types/wedding';
+import {
+  auth,
+  HOST_ADMIN_EMAIL,
+  signInHostWithGoogle,
+  signOutHost,
+} from './firebase';
+import { GuestWishItem, RsvpEntry, WeddingConfig } from './types/wedding';
+import {
+  fetchPassById,
+  subscribeAllPasses,
+  subscribePublicSettings,
+  subscribePublicWishes,
+} from './utils/weddingDb';
 
-const CONFIG_STORAGE_KEY = 'wedding_invite_config_v3';
-const RSVP_STORAGE_KEY = 'wedding_invite_rsvps_v3';
+const CONFIG_STORAGE_KEY = 'wedding_invite_config_v4';
+const MY_PASS_STORAGE_KEY = 'wedding_my_pass_id_v1';
 
 function loadStoredConfig(): WeddingConfig {
   try {
@@ -29,23 +42,10 @@ function loadStoredConfig(): WeddingConfig {
   }
 }
 
-function loadStoredRsvps(): RsvpEntry[] {
-  try {
-    const raw = window.localStorage.getItem(RSVP_STORAGE_KEY);
-    if (!raw) return INITIAL_GUESTBOOK_ENTRIES;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0
-      ? parsed
-      : INITIAL_GUESTBOOK_ENTRIES;
-  } catch {
-    return INITIAL_GUESTBOOK_ENTRIES;
-  }
-}
-
-function readGuestFromQuery(): string {
+function readQueryParam(name: string): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    return (params.get('guest') ?? '').trim();
+    return (params.get(name) ?? '').trim();
   } catch {
     return '';
   }
@@ -61,14 +61,36 @@ function readAdminFromQuery(): boolean {
 }
 
 export default function App() {
-  const [config, setConfig] = useState<WeddingConfig>(loadStoredConfig);
-  const [entries, setEntries] = useState<RsvpEntry[]>(loadStoredRsvps);
-  const [customizerOpen, setCustomizerOpen] = useState(false);
-  const [isUnlocked, setIsUnlocked] = useState(false);
-  const [isRevealing, setIsRevealing] = useState(false);
-  const [guestNameFromUrl] = useState<string>(readGuestFromQuery);
+  const [guestNameFromUrl] = useState<string>(() => readQueryParam('guest'));
+  const [passIdFromUrl] = useState<string>(() => readQueryParam('pass'));
+  const [verifyIdFromUrl] = useState<string>(() => readQueryParam('verify'));
   const [isAdmin] = useState<boolean>(readAdminFromQuery);
 
+  const [config, setConfig] = useState<WeddingConfig>(loadStoredConfig);
+  const [wishes, setWishes] = useState<GuestWishItem[]>(
+    INITIAL_GUESTBOOK_ENTRIES
+  );
+  const [activePass, setActivePass] = useState<RsvpEntry | null>(null);
+  const [passes, setPasses] = useState<RsvpEntry[]>([]);
+
+  // Admin auth state
+  const [authReady, setAuthReady] = useState(false);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
+  const [adminAuthError, setAdminAuthError] = useState('');
+
+  // Auto-open admin drawer and bypass envelope animation when scanning a QR verify link
+  const [customizerOpen, setCustomizerOpen] = useState<boolean>(
+    () => Boolean(readAdminFromQuery() && readQueryParam('verify'))
+  );
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(
+    () => Boolean(readAdminFromQuery() && readQueryParam('verify'))
+  );
+  const [isRevealing, setIsRevealing] = useState<boolean>(
+    () => Boolean(readAdminFromQuery() && readQueryParam('verify'))
+  );
+
+  // Sync theme & title
   useEffect(() => {
     try {
       window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
@@ -83,16 +105,115 @@ export default function App() {
     document.title = `دعوة زفاف ${config.groomName} و${config.brideName}`;
   }, [config]);
 
+  // Listen to Firebase Auth state
   useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setSignedInEmail(user?.email ?? null);
+      const verified = Boolean(
+        user &&
+          user.emailVerified &&
+          user.email?.toLowerCase() === HOST_ADMIN_EMAIL.toLowerCase()
+      );
+      setIsVerifiedAdmin(verified);
+      setAuthReady(true);
+    });
+    return unsub;
+  }, []);
+
+  // Subscribe to public wedding settings in Firestore
+  useEffect(() => {
+    const unsub = subscribePublicSettings((remoteConfig) => {
+      setConfig(remoteConfig);
+    });
+    return unsub;
+  }, []);
+
+  // Subscribe to public approved guestbook wishes in Firestore
+  useEffect(() => {
+    const unsub = subscribePublicWishes((remoteWishes) => {
+      if (remoteWishes.length > 0) {
+        setWishes(remoteWishes);
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Subscribe to all passes ONLY when admin auth is verified
+  useEffect(() => {
+    if (!authReady || !isAdmin || !isVerifiedAdmin) {
+      setPasses([]);
+      return;
+    }
+    const unsub = subscribeAllPasses((remotePasses) => {
+      setPasses(remotePasses);
+    });
+    return unsub;
+  }, [authReady, isAdmin, isVerifiedAdmin]);
+
+  // Load pass from ?pass=... or localStorage so guest QR pass persists & refreshes
+  useEffect(() => {
+    let targetPassId = passIdFromUrl;
+    if (!targetPassId) {
+      try {
+        targetPassId = window.localStorage.getItem(MY_PASS_STORAGE_KEY) ?? '';
+      } catch {
+        targetPassId = '';
+      }
+    }
+    if (!targetPassId) return;
+
+    let cancelled = false;
+    fetchPassById(targetPassId)
+      .then((found) => {
+        if (!cancelled && found) {
+          setActivePass(found);
+        }
+      })
+      .catch(() => {
+        // Ignore stale or missing stored pass
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [passIdFromUrl]);
+
+  const handlePassCreated = (entry: RsvpEntry) => {
+    setActivePass(entry);
     try {
-      window.localStorage.setItem(RSVP_STORAGE_KEY, JSON.stringify(entries));
+      window.localStorage.setItem(MY_PASS_STORAGE_KEY, entry.passId);
     } catch {
       // Ignore storage quota issues
     }
-  }, [entries]);
+  };
 
-  const handleSubmitRsvp = (entry: RsvpEntry) => {
-    setEntries((prev) => [entry, ...prev]);
+  const handleClearActivePass = () => {
+    setActivePass(null);
+    try {
+      window.localStorage.removeItem(MY_PASS_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  const handleSignInAdmin = async () => {
+    setAdminAuthError('');
+    try {
+      await signInHostWithGoogle();
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/unauthorized-domain') {
+        setAdminAuthError(
+          `يرجى إضافة النطاق (${window.location.hostname}) إلى Authorized domains في إعدادات Firebase Authentication.`
+        );
+      } else if (code !== 'auth/popup-closed-by-user') {
+        setAdminAuthError('تعذر تسجيل الدخول عبر Google، يرجى المحاولة مرة أخرى.');
+      }
+    }
+  };
+
+  const handleSignOutAdmin = async () => {
+    setAdminAuthError('');
+    await signOutHost();
   };
 
   const handleResetConfig = () => {
@@ -115,6 +236,8 @@ export default function App() {
   };
 
   const showInvitationContent = isUnlocked || isRevealing;
+  const resolvedGuestGreeting =
+    guestNameFromUrl || activePass?.guestName || '';
 
   return (
     <div dir="rtl" className="relative min-h-screen flex flex-col">
@@ -124,7 +247,7 @@ export default function App() {
       {/* Envelope Video Gate with early gradual fade-out */}
       <DoorUnlockGate
         config={config}
-        guestNameFromUrl={guestNameFromUrl}
+        guestNameFromUrl={resolvedGuestGreeting}
         isUnlocked={isUnlocked}
         onStartReveal={handleStartReveal}
         onUnlock={handleUnlock}
@@ -141,7 +264,7 @@ export default function App() {
           <main className="flex-1">
             <EnvelopeHero
               config={config}
-              guestNameFromUrl={guestNameFromUrl}
+              guestNameFromUrl={resolvedGuestGreeting}
               isAdmin={isAdmin}
               onOpenCustomizer={() => setCustomizerOpen(true)}
               onReplayDoor={handleReplay}
@@ -153,9 +276,11 @@ export default function App() {
 
             <RsvpAndGuestbook
               config={config}
-              guestNameFromUrl={guestNameFromUrl}
-              entries={entries}
-              onSubmitRsvp={handleSubmitRsvp}
+              guestNameFromUrl={resolvedGuestGreeting}
+              activePass={activePass}
+              wishes={wishes}
+              onPassCreated={handlePassCreated}
+              onClearActivePass={handleClearActivePass}
             />
           </main>
 
@@ -174,7 +299,13 @@ export default function App() {
           config={config}
           onChangeConfig={setConfig}
           onResetConfig={handleResetConfig}
-          entries={entries}
+          passes={passes}
+          isVerifiedAdmin={isVerifiedAdmin}
+          signedInEmail={signedInEmail}
+          onSignInAdmin={handleSignInAdmin}
+          onSignOutAdmin={handleSignOutAdmin}
+          adminAuthError={adminAuthError}
+          initialVerifyId={verifyIdFromUrl}
         />
       )}
     </div>

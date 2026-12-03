@@ -58,6 +58,8 @@ export function buildPersonalizedInviteUrl(guestName: string): string {
   const url = new URL(window.location.href);
   url.searchParams.delete('admin');
   url.searchParams.delete('host');
+  url.searchParams.delete('verify');
+  url.searchParams.delete('pass');
   const trimmed = guestName.trim();
   if (trimmed) {
     url.searchParams.set('guest', trimmed);

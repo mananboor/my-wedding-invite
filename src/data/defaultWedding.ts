@@ -1,4 +1,4 @@
-import { RsvpEntry, WeddingConfig } from '../types/wedding';
+import { GuestWishItem, WeddingConfig } from '../types/wedding';
 
 export const MEDICAL_BG_MAIN =
   '/src/assets/images/doctor_wedding_bg_main_1796159567647.jpg';
@@ -24,17 +24,18 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfig = {
   mapsUrl: 'https://maps.app.goo.gl/vLy8UeMDaAg4SRyZA',
   whatsappPhone: '',
   theme: 'royal',
+  requireOfficialInvite: false,
 };
 
-export const INITIAL_GUESTBOOK_ENTRIES: RsvpEntry[] = [
+export const INITIAL_GUESTBOOK_ENTRIES: GuestWishItem[] = [
   {
     id: 'seed-1',
     guestName: 'د. أحمد الطيب',
     attending: 'yes',
     guestsCount: 2,
     wish: 'بارك الله لكما وبارك عليكما وجمع بينكما في خير، ألف مبروك د. مهند ود. نور.',
+    approved: true,
     createdAt: '2026-11-28T18:20:00Z',
-    passCode: 'MN-2601',
   },
   {
     id: 'seed-2',
@@ -42,8 +43,8 @@ export const INITIAL_GUESTBOOK_ENTRIES: RsvpEntry[] = [
     attending: 'yes',
     guestsCount: 1,
     wish: 'أجمل التهاني وأصدق الأمنيات لزميلينا الغاليين بحياة مليئة بالسعادة والمودة الدائمة.',
+    approved: true,
     createdAt: '2026-11-29T14:05:00Z',
-    passCode: 'MN-2602',
   },
   {
     id: 'seed-3',
@@ -51,7 +52,7 @@ export const INITIAL_GUESTBOOK_ENTRIES: RsvpEntry[] = [
     attending: 'yes',
     guestsCount: 3,
     wish: 'دامت دياركم عامرة بالأفراح والمسرات، سنكون أول الحاضرين بإذن الله.',
+    approved: true,
     createdAt: '2026-11-30T20:40:00Z',
-    passCode: 'MN-2603',
   },
 ];

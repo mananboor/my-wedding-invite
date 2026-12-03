@@ -1,5 +1,16 @@
 import { jsPDF } from 'jspdf';
 import { RsvpEntry, WeddingConfig } from '../types/wedding';
+import { generateQrDataUrl } from './qrCode';
+import { buildQrVerifyUrl } from './weddingDb';
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
 
 export async function downloadTicketPdf(
   config: WeddingConfig,
@@ -27,7 +38,6 @@ export async function downloadTicketPdf(
   ctx.fillStyle = '#254F8C';
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle decorative corner accents on Royal Blue
   ctx.strokeStyle = 'rgba(242, 178, 4, 0.35)';
   ctx.lineWidth = 2;
   ctx.strokeRect(24, 24, width - 48, height - 48);
@@ -53,78 +63,107 @@ export async function downloadTicketPdf(
   ctx.textBaseline = 'middle';
 
   ctx.fillStyle = '#9E7200';
-  ctx.font = '600 24px "IBM Plex Sans Arabic", sans-serif';
+  ctx.font = '600 22px "IBM Plex Sans Arabic", sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('بطاقة دخول رقمية · حفل زفاف', width - 110, 130);
+  ctx.fillText(
+    entry.source === 'host'
+      ? 'بطاقة دخول معتمدة · دعوة رسمية'
+      : 'بطاقة دخول رقمية · موثّقة برمز QR',
+    width - 110,
+    122
+  );
 
   ctx.fillStyle = '#254F8C';
   ctx.font = '700 28px "Amiri", Georgia, serif';
   ctx.textAlign = 'left';
-  ctx.fillText(config.monogram, 110, 130);
+  ctx.fillText(config.monogram, 110, 122);
 
   // Couple Names Headline
   ctx.textAlign = 'center';
   ctx.fillStyle = '#142B4D';
-  ctx.font = '700 62px "Amiri", Georgia, serif';
-  ctx.fillText(`${config.groomName}  و  ${config.brideName}`, width / 2, 225);
+  ctx.font = '700 58px "Amiri", Georgia, serif';
+  ctx.fillText(`${config.groomName}  و  ${config.brideName}`, width / 2, 205);
 
   // Divider line
   ctx.strokeStyle = 'rgba(20, 43, 77, 0.14)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(140, 290);
-  ctx.lineTo(width - 140, 290);
+  ctx.moveTo(120, 265);
+  ctx.lineTo(width - 120, 265);
   ctx.stroke();
 
-  // 4. Guest Details Box
+  // 4. Guest Details Box + Embedded QR Verification Block
+  const boxX = 120;
+  const boxY = 295;
+  const boxW = width - 240;
+  const boxH = 270;
+
   ctx.fillStyle = '#EEECE4';
-  ctx.fillRect(140, 325, width - 280, 220);
+  ctx.fillRect(boxX, boxY, boxW, boxH);
   ctx.strokeStyle = 'rgba(20, 43, 77, 0.12)';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(140, 325, width - 280, 220);
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-  // Guest Name (Right side)
+  // Left side QR Card
+  const qrPayload = buildQrVerifyUrl(entry.passId);
+  const qrDataUrl = await generateQrDataUrl(qrPayload, 240);
+  const qrImg = await loadImage(qrDataUrl);
+
+  const qrBoxSize = 186;
+  const qrX = boxX + 32;
+  const qrY = boxY + 26;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(qrX - 8, qrY - 8, qrBoxSize + 16, qrBoxSize + 16);
+  ctx.strokeStyle = 'rgba(20, 43, 77, 0.15)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(qrX - 8, qrY - 8, qrBoxSize + 16, qrBoxSize + 16);
+  ctx.drawImage(qrImg, qrX, qrY, qrBoxSize, qrBoxSize);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5A6F8E';
+  ctx.font = '600 16px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText('امسح للتحقق عند البوابة', qrX + qrBoxSize / 2, qrY + qrBoxSize + 28);
+
+  // Right side Guest Info
+  const rightAnchor = boxX + boxW - 38;
   ctx.textAlign = 'right';
   ctx.fillStyle = '#5A6F8E';
-  ctx.font = '500 22px "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText('اسم الضيف الكريم', width - 180, 375);
+  ctx.font = '500 20px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText('اسم الضيف الكريم', rightAnchor, boxY + 48);
 
   ctx.fillStyle = '#142B4D';
-  ctx.font = '700 44px "Amiri", Georgia, serif';
-  ctx.fillText(entry.guestName, width - 180, 435);
+  ctx.font = '700 42px "Amiri", Georgia, serif';
+  ctx.fillText(entry.guestName, rightAnchor, boxY + 104);
 
-  // Pass Code (Left side)
-  ctx.textAlign = 'left';
   ctx.fillStyle = '#5A6F8E';
-  ctx.font = '500 22px "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText('رمز البطاقة', 180, 375);
+  ctx.font = '500 18px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText('رمز التحقق', rightAnchor, boxY + 162);
 
   ctx.fillStyle = '#9E7200';
-  ctx.font = '700 38px "IBM Plex Mono", monospace';
-  ctx.fillText(entry.passCode, 180, 435);
+  ctx.font = '700 30px "IBM Plex Mono", monospace';
+  ctx.fillText(entry.passCode, rightAnchor, boxY + 200);
 
-  // Attendance & Seat Count line
-  ctx.textAlign = 'center';
   ctx.fillStyle = '#324C70';
-  ctx.font = '600 24px "IBM Plex Sans Arabic", sans-serif';
+  ctx.font = '600 21px "IBM Plex Sans Arabic", sans-serif';
   const statusLine =
     entry.attending === 'yes'
       ? `الحالة: مؤكد الحضور   ·   عدد المقاعد: ${entry.guestsCount}`
       : 'الحالة: اعتذار عن الحضور مع خالص التهاني';
-  ctx.fillText(statusLine, width / 2, 508);
+  ctx.fillText(statusLine, rightAnchor, boxY + 242);
 
   // 5. Footer Date & Venue
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#142B4D';
-  ctx.font = '600 26px "IBM Plex Sans Arabic", sans-serif';
+  ctx.font = '600 25px "IBM Plex Sans Arabic", sans-serif';
   ctx.fillText(
     `${config.displayDateAr}   ·   ${config.displayTimeAr}`,
     width / 2,
-    610
+    622
   );
 
   ctx.fillStyle = '#9E7200';
-  ctx.font = '600 24px "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText(`${config.venueName} — ${config.city}`, width / 2, 660);
+  ctx.font = '600 23px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText(`${config.venueName} — ${config.city}`, width / 2, 668);
 
   // 6. Export Canvas to Real PDF via jsPDF
   const fileName = `wedding-pass-${entry.passCode}.pdf`;
