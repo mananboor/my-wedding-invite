@@ -8,6 +8,7 @@ interface EnvelopeHeroProps {
   config: WeddingConfig;
   guestNameFromUrl: string;
   isAdmin: boolean;
+  adminLabel?: string;
   onOpenCustomizer: () => void;
   onReplayDoor: () => void;
 }
@@ -40,6 +41,7 @@ export const EnvelopeHero: React.FC<EnvelopeHeroProps> = ({
   config,
   guestNameFromUrl,
   isAdmin,
+  adminLabel = 'تخصيص الدعوة والنشر',
   onOpenCustomizer,
   onReplayDoor,
 }) => {
@@ -201,7 +203,7 @@ export const EnvelopeHero: React.FC<EnvelopeHeroProps> = ({
                   style={{ color: 'var(--accent-primary)' }}
                 >
                   <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                  <span>تخصيص الدعوة والنشر</span>
+                  <span>{adminLabel}</span>
                 </button>
               )}
             </div>

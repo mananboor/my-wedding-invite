@@ -25,6 +25,8 @@ export interface WeddingConfig {
   theme: ThemePreset;
   requireOfficialInvite: boolean;
   template?: EventTemplatePreset;
+  customBgUrl?: string;
+  customVideoUrl?: string;
 }
 
 export interface ClientEventRecord {

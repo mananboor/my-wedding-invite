@@ -47,7 +47,7 @@
     },
     "ClientEvent": {
       "title": "ClientEvent",
-      "description": "Multi-tenant client wedding event configuration and visual template preset.",
+      "description": "Multi-tenant client wedding event configuration, visual template preset, and optional media pointers.",
       "type": "object",
       "properties": {
         "eventId": {
@@ -61,6 +61,8 @@
           "type": "string",
           "enum": ["medical", "classic", "emerald", "obsidian_rose"]
         },
+        "customBgUrl": { "type": "string", "maxLength": 300 },
+        "customVideoUrl": { "type": "string", "maxLength": 300 },
         "groomName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "brideName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "groomFamily": { "type": "string", "minLength": 1, "maxLength": 80 },
@@ -85,6 +87,8 @@
         "eventId",
         "active",
         "template",
+        "customBgUrl",
+        "customVideoUrl",
         "groomName",
         "brideName",
         "groomFamily",
@@ -105,6 +109,17 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "EventMediaAsset": {
+      "title": "EventMediaAsset",
+      "description": "Uploaded background image or envelope opening video stored per event.",
+      "type": "object",
+      "properties": {
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 960000 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataUrl", "mimeType", "updatedAt"]
     },
     "ClientEventPrivateAdmin": {
       "title": "ClientEventPrivateAdmin",
@@ -220,7 +235,11 @@
     },
     "/events/{eventId}": {
       "schema": { "$ref": "#/entities/ClientEvent" },
-      "description": "Multi-tenant client wedding events managed by the platform owner and each event's admin."
+      "description": "Multi-tenant client wedding events managed by the platform owner."
+    },
+    "/events/{eventId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/EventMediaAsset" },
+      "description": "Per-event uploaded background image (bg) or envelope video (video)."
     },
     "/events/{eventId}/private/{docId}": {
       "schema": { "$ref": "#/entities/ClientEventPrivateAdmin" },

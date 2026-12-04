@@ -5,12 +5,14 @@ import { WeddingConfig } from '../types/wedding';
 interface FooterProps {
   config: WeddingConfig;
   isAdmin: boolean;
+  adminLabel?: string;
   onOpenCustomizer: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   config,
   isAdmin,
+  adminLabel = 'تخصيص وتصدير لكلاودفلير',
   onOpenCustomizer,
 }) => {
   return (
@@ -67,7 +69,7 @@ export const Footer: React.FC<FooterProps> = ({
               style={{ color: 'var(--accent-gold)' }}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>تخصيص وتصدير لكلاودفلير</span>
+              <span>{adminLabel}</span>
             </button>
           )}
         </div>

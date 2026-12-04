@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Heart } from 'lucide-react';
 import { EventTemplatePreset, WeddingConfig } from '../types/wedding';
@@ -10,9 +10,11 @@ interface DoorUnlockGateProps {
   onStartReveal: () => void;
   onUnlock: () => void;
   template?: EventTemplatePreset;
+  customVideoUrl?: string | null;
 }
 
-const ENVELOPE_VIDEO_SRC = '/assets/aistudio/lv_0________________d2c91254.mp4';
+const DEFAULT_MEDICAL_VIDEO_SRC =
+  '/assets/aistudio/lv_0________________d2c91254.mp4';
 
 const GATE_STYLES: Record<
   Exclude<EventTemplatePreset, 'medical'>,
@@ -45,12 +47,22 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
   onStartReveal,
   onUnlock,
   template = 'medical',
+  customVideoUrl,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ambientVideoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [videoError, setVideoError] = useState(false);
+
+  const activeVideoSrc =
+    customVideoUrl ||
+    (template === 'medical' ? DEFAULT_MEDICAL_VIDEO_SRC : '');
+  const useVideoGate = Boolean(activeVideoSrc);
+
+  useEffect(() => {
+    setVideoError(false);
+  }, [activeVideoSrc]);
 
   const beginEarlyFade = () => {
     if (isFadingOut) return;
@@ -66,7 +78,7 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
   const handleTapEnvelope = () => {
     if (isPlaying || isFadingOut) return;
 
-    if (template !== 'medical') {
+    if (!useVideoGate) {
       setIsPlaying(true);
       window.setTimeout(() => {
         beginEarlyFade();
@@ -116,8 +128,9 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
     }
   };
 
-  if (template !== 'medical') {
-    const palette = GATE_STYLES[template];
+  if (!useVideoGate) {
+    const palette =
+      GATE_STYLES[template === 'medical' ? 'classic' : template];
     return (
       <AnimatePresence>
         {!isUnlocked && (
@@ -143,7 +156,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
                 className="relative mx-auto h-72 w-full max-w-[360px] cursor-pointer select-none"
                 style={{ perspective: '1000px' }}
               >
-                {/* Rising Ivory Invitation Card Inside */}
                 <motion.div
                   initial={{ y: 10 }}
                   animate={{ y: isPlaying ? -54 : 8 }}
@@ -166,7 +178,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
                   </p>
                 </motion.div>
 
-                {/* Envelope Pocket Base */}
                 <div
                   className="absolute inset-x-0 bottom-0 top-14 rounded-2xl border shadow-2xl overflow-hidden"
                   style={{
@@ -181,7 +192,6 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
                   </div>
                 </div>
 
-                {/* Animated Top Flap + Gold Wax Seal */}
                 <motion.div
                   initial={{ rotateX: 0 }}
                   animate={{ rotateX: isPlaying ? 165 : 0 }}
@@ -240,7 +250,7 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
           {!videoError && (
             <video
               ref={ambientVideoRef}
-              src={ENVELOPE_VIDEO_SRC}
+              src={activeVideoSrc}
               playsInline
               muted
               preload="auto"
@@ -256,7 +266,7 @@ export const DoorUnlockGate: React.FC<DoorUnlockGateProps> = ({
             >
               <video
                 ref={videoRef}
-                src={ENVELOPE_VIDEO_SRC}
+                src={activeVideoSrc}
                 playsInline
                 muted
                 preload="auto"

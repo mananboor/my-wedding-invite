@@ -23,7 +23,9 @@ import {
 } from './firebase';
 import { GuestWishItem, RsvpEntry, WeddingConfig } from './types/wedding';
 import {
+  fetchEventMediaAsset,
   fetchPassById,
+  FIRESTORE_ASSET_FLAG,
   resolveEventSlugFromLocation,
   subscribeAllPasses,
   subscribeEventOrRootConfig,
@@ -98,15 +100,28 @@ export default function App() {
   const [isVerifiedEventAdmin, setIsVerifiedEventAdmin] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState('');
 
-  // Auto-open drawer & bypass gate when opening ?admin=1&verify=...
-  const [customizerOpen, setCustomizerOpen] = useState<boolean>(
-    () => Boolean(readAdminFromQuery() && readQueryParam('verify'))
+  // Custom media resolution (background image & envelope video)
+  const [resolvedBgUrl, setResolvedBgUrl] = useState<string | null>(null);
+  const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string | null>(null);
+
+  // Auto-open drawer & bypass gate when opening ?admin=1&verify=... or client admin link /e/{slug}?admin=1
+  const [customizerOpen, setCustomizerOpen] = useState<boolean>(() =>
+    Boolean(
+      readAdminFromQuery() &&
+        (readQueryParam('verify') || resolveEventSlugFromLocation())
+    )
   );
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(
-    () => Boolean(readAdminFromQuery() && readQueryParam('verify'))
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() =>
+    Boolean(
+      readAdminFromQuery() &&
+        (readQueryParam('verify') || resolveEventSlugFromLocation())
+    )
   );
-  const [isRevealing, setIsRevealing] = useState<boolean>(
-    () => Boolean(readAdminFromQuery() && readQueryParam('verify'))
+  const [isRevealing, setIsRevealing] = useState<boolean>(() =>
+    Boolean(
+      readAdminFromQuery() &&
+        (readQueryParam('verify') || resolveEventSlugFromLocation())
+    )
   );
 
   // Sync theme & document title
@@ -181,6 +196,44 @@ export default function App() {
     );
     return unsub;
   }, [eventId]);
+
+  // Resolve custom background image & envelope video (Firestore asset or HTTPS URL)
+  useEffect(() => {
+    let cancelled = false;
+    const rawBg = (config.customBgUrl ?? '').trim();
+    if (!rawBg) {
+      setResolvedBgUrl(null);
+    } else if (rawBg === FIRESTORE_ASSET_FLAG && eventId) {
+      fetchEventMediaAsset(eventId, 'bg')
+        .then((url) => {
+          if (!cancelled) setResolvedBgUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedBgUrl(null);
+        });
+    } else {
+      setResolvedBgUrl(rawBg);
+    }
+
+    const rawVideo = (config.customVideoUrl ?? '').trim();
+    if (!rawVideo) {
+      setResolvedVideoUrl(null);
+    } else if (rawVideo === FIRESTORE_ASSET_FLAG && eventId) {
+      fetchEventMediaAsset(eventId, 'video')
+        .then((url) => {
+          if (!cancelled) setResolvedVideoUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedVideoUrl(null);
+        });
+    } else {
+      setResolvedVideoUrl(rawVideo);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, config.customBgUrl, config.customVideoUrl, platformOpen]);
 
   // Subscribe to public approved wishes
   useEffect(() => {
@@ -349,13 +402,20 @@ export default function App() {
   }
 
   const activeTemplate = eventId ? (config.template ?? 'classic') : 'medical';
+  const isClientAdminOnly = Boolean(eventId) && !isSuperAdmin;
+  const clientAdminBtnLabel = isClientAdminOnly
+    ? 'فحص الكود (QR) للمشرف'
+    : undefined;
   const showInvitationContent = isUnlocked || isRevealing;
   const resolvedGuestGreeting =
     guestNameFromUrl || activePass?.guestName || '';
 
   return (
     <div dir="rtl" className="relative min-h-screen flex flex-col">
-      <MedicalBackdrop template={activeTemplate} />
+      <MedicalBackdrop
+        template={activeTemplate}
+        customBgUrl={resolvedBgUrl}
+      />
 
       <DoorUnlockGate
         config={config}
@@ -364,6 +424,7 @@ export default function App() {
         onStartReveal={handleStartReveal}
         onUnlock={handleUnlock}
         template={activeTemplate}
+        customVideoUrl={resolvedVideoUrl}
       />
 
       {showInvitationContent && (
@@ -379,6 +440,7 @@ export default function App() {
               config={config}
               guestNameFromUrl={resolvedGuestGreeting}
               isAdmin={isAdmin}
+              adminLabel={clientAdminBtnLabel}
               onOpenCustomizer={() => setCustomizerOpen(true)}
               onReplayDoor={handleReplay}
             />
@@ -401,6 +463,7 @@ export default function App() {
           <Footer
             config={config}
             isAdmin={isAdmin}
+            adminLabel={clientAdminBtnLabel}
             onOpenCustomizer={() => setCustomizerOpen(true)}
           />
         </div>

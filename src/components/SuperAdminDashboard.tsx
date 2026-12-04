@@ -4,6 +4,8 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Film,
+  Image as ImageIcon,
   Layers,
   LogIn,
   LogOut,
@@ -14,6 +16,8 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
 import { DEFAULT_WEDDING_CONFIG, EVENT_TEMPLATES } from '../data/defaultWedding';
 import { HOST_ADMIN_EMAIL } from '../firebase';
@@ -23,11 +27,18 @@ import {
   EventTemplatePreset,
 } from '../types/wedding';
 import {
+  compressImageToDataUrl,
+  PreparedMediaAsset,
+  readVideoToDataUrl,
+} from '../utils/mediaUpload';
+import {
   createClientEvent,
   deleteClientEvent,
   fetchEventPrivateAdmin,
+  FIRESTORE_ASSET_FLAG,
   setClientEventActive,
   subscribeAllClientEvents,
+  updateClientEventMedia,
 } from '../utils/weddingDb';
 
 interface SuperAdminDashboardProps {
@@ -73,9 +84,31 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [venueName, setVenueName] = useState('');
   const [mapsUrl, setMapsUrl] = useState('https://maps.google.com');
   const [whatsappPhone, setWhatsappPhone] = useState('');
+  const [customBgUrl, setCustomBgUrl] = useState('');
+  const [customVideoUrl, setCustomVideoUrl] = useState('');
+  const [bgAsset, setBgAsset] = useState<PreparedMediaAsset | null>(null);
+  const [videoAsset, setVideoAsset] = useState<PreparedMediaAsset | null>(null);
+  const [mediaPrepError, setMediaPrepError] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [lastCreatedSlug, setLastCreatedSlug] = useState('');
+
+  // Inline media editor for existing client events
+  const [editingMediaEventId, setEditingMediaEventId] = useState<string | null>(
+    null
+  );
+  const [editBgUrl, setEditBgUrl] = useState('');
+  const [editVideoUrl, setEditVideoUrl] = useState('');
+  const [editBgAsset, setEditBgAsset] = useState<PreparedMediaAsset | null>(null);
+  const [editVideoAsset, setEditVideoAsset] =
+    useState<PreparedMediaAsset | null>(null);
+  const [editClearBg, setEditClearBg] = useState(false);
+  const [editClearVideo, setEditClearVideo] = useState(false);
+  const [editMediaError, setEditMediaError] = useState('');
+  const [savingMedia, setSavingMedia] = useState(false);
+  const [savedMediaEventId, setSavedMediaEventId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     if (!isSuperAdmin) {
@@ -127,6 +160,139 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     }
   };
 
+  const handleCreateBgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMediaPrepError('');
+    try {
+      const prepared = await compressImageToDataUrl(file);
+      setBgAsset(prepared);
+      setCustomBgUrl('');
+    } catch (err) {
+      setMediaPrepError(
+        err instanceof Error ? err.message : 'تعذر معالجة صورة الخلفية.'
+      );
+    }
+  };
+
+  const handleCreateVideoFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMediaPrepError('');
+    try {
+      const prepared = await readVideoToDataUrl(file);
+      setVideoAsset(prepared);
+      setCustomVideoUrl('');
+    } catch (err) {
+      setMediaPrepError(
+        err instanceof Error ? err.message : 'تعذر تجهيز ملف الفيديو.'
+      );
+    }
+  };
+
+  const openMediaEditor = (ev: ClientEventRecord) => {
+    if (editingMediaEventId === ev.eventId) {
+      setEditingMediaEventId(null);
+      return;
+    }
+    setEditingMediaEventId(ev.eventId);
+    setEditBgUrl(
+      ev.config.customBgUrl && ev.config.customBgUrl !== FIRESTORE_ASSET_FLAG
+        ? ev.config.customBgUrl
+        : ''
+    );
+    setEditVideoUrl(
+      ev.config.customVideoUrl &&
+        ev.config.customVideoUrl !== FIRESTORE_ASSET_FLAG
+        ? ev.config.customVideoUrl
+        : ''
+    );
+    setEditBgAsset(null);
+    setEditVideoAsset(null);
+    setEditClearBg(false);
+    setEditClearVideo(false);
+    setEditMediaError('');
+  };
+
+  const handleEditBgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setEditMediaError('');
+    try {
+      const prepared = await compressImageToDataUrl(file);
+      setEditBgAsset(prepared);
+      setEditBgUrl('');
+      setEditClearBg(false);
+    } catch (err) {
+      setEditMediaError(
+        err instanceof Error ? err.message : 'تعذر معالجة صورة الخلفية.'
+      );
+    }
+  };
+
+  const handleEditVideoFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setEditMediaError('');
+    try {
+      const prepared = await readVideoToDataUrl(file);
+      setEditVideoAsset(prepared);
+      setEditVideoUrl('');
+      setEditClearVideo(false);
+    } catch (err) {
+      setEditMediaError(
+        err instanceof Error ? err.message : 'تعذر تجهيز ملف الفيديو.'
+      );
+    }
+  };
+
+  const handleSaveEventMedia = async (ev: ClientEventRecord) => {
+    setEditMediaError('');
+    setSavingMedia(true);
+    try {
+      const keepExistingBg =
+        !editBgAsset &&
+        !editClearBg &&
+        !editBgUrl.trim() &&
+        ev.config.customBgUrl === FIRESTORE_ASSET_FLAG;
+      const keepExistingVideo =
+        !editVideoAsset &&
+        !editClearVideo &&
+        !editVideoUrl.trim() &&
+        ev.config.customVideoUrl === FIRESTORE_ASSET_FLAG;
+
+      await updateClientEventMedia({
+        eventId: ev.eventId,
+        customBgUrl: keepExistingBg ? FIRESTORE_ASSET_FLAG : editBgUrl.trim(),
+        customVideoUrl: keepExistingVideo
+          ? FIRESTORE_ASSET_FLAG
+          : editVideoUrl.trim(),
+        bgAsset: editBgAsset,
+        videoAsset: editVideoAsset,
+        clearBg: editClearBg,
+        clearVideo: editClearVideo,
+      });
+
+      setEditingMediaEventId(null);
+      setSavedMediaEventId(ev.eventId);
+      window.setTimeout(() => setSavedMediaEventId(null), 2500);
+    } catch (err) {
+      setEditMediaError(
+        err instanceof Error ? err.message : 'تعذر حفظ الوسائط في السحابة.'
+      );
+    } finally {
+      setSavingMedia(false);
+    }
+  };
+
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
@@ -159,6 +325,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         adminEmail: adminEmail.trim(),
         clientPhone: clientPhone.trim(),
         packageLabel: packageLabel.trim(),
+        bgAsset,
+        videoAsset,
         config: {
           ...DEFAULT_WEDDING_CONFIG,
           template,
@@ -177,6 +345,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           venueAddress: `${venueName.trim()} — ${city.trim()}`,
           mapsUrl: mapsUrl.trim() || 'https://maps.google.com',
           whatsappPhone: whatsappPhone.trim(),
+          customBgUrl: customBgUrl.trim(),
+          customVideoUrl: customVideoUrl.trim(),
           requireOfficialInvite: false,
         },
       });
@@ -187,6 +357,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       setAdminEmail('');
       setClientPhone('');
       setVenueName('');
+      setCustomBgUrl('');
+      setCustomVideoUrl('');
+      setBgAsset(null);
+      setVideoAsset(null);
+      setMediaPrepError('');
       setShowCreateForm(false);
     } catch (err) {
       setCreateError(
@@ -723,6 +898,156 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                   </div>
                 </div>
 
+                {/* Custom Background Image & Envelope Video */}
+                <div
+                  className="rounded-xl border p-4 md:p-5 space-y-4"
+                  style={{
+                    backgroundColor: '#0E1726',
+                    borderColor: 'rgba(245, 242, 234, 0.14)',
+                  }}
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-[#FAF8F3]">
+                      الوسائط المخصصة للدعوة (اختياري)
+                    </h3>
+                    <p className="mt-1 text-xs text-[#93A2B8]">
+                      يمكنك رفع صورة خلفية للمتصفح وفيديو لفتح الظرف، أو تركهما لاستخدام تصميم القالب الافتراضي.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {/* Background Image */}
+                    <div
+                      className="rounded-lg border p-3.5 space-y-2.5"
+                      style={{ borderColor: 'rgba(245, 242, 234, 0.12)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2B204]">
+                          <ImageIcon className="h-4 w-4" />
+                          <span>صورة خلفية المتصفح</span>
+                        </span>
+                        {(bgAsset || customBgUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBgAsset(null);
+                              setCustomBgUrl('');
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-red-400 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>إزالة</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <label
+                        className="flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs font-medium cursor-pointer hover:border-[#F2B204]"
+                        style={{ borderColor: 'rgba(242, 178, 4, 0.45)' }}
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#F2B204]" />
+                        <span>
+                          {bgAsset
+                            ? `تم تجهيز الصورة (${bgAsset.sizeKb} KB)`
+                            : 'رفع صورة من الجهاز (يتم ضغطها تلقائياً)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleCreateBgFile(e)}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {bgAsset ? (
+                        <img
+                          src={bgAsset.dataUrl}
+                          alt="معاينة الخلفية"
+                          className="h-24 w-full rounded-lg object-cover border border-white/10"
+                        />
+                      ) : (
+                        <input
+                          type="url"
+                          dir="ltr"
+                          value={customBgUrl}
+                          onChange={(e) => setCustomBgUrl(e.target.value)}
+                          placeholder="أو الصق رابط صورة مباشر (https://...)"
+                          className="w-full rounded-lg border px-3 py-2 text-xs font-mono-num"
+                          style={{
+                            backgroundColor: '#16233A',
+                            borderColor: 'rgba(245, 242, 234, 0.14)',
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    {/* Envelope Opening Video */}
+                    <div
+                      className="rounded-lg border p-3.5 space-y-2.5"
+                      style={{ borderColor: 'rgba(245, 242, 234, 0.12)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2B204]">
+                          <Film className="h-4 w-4" />
+                          <span>فيديو فتح الظرف</span>
+                        </span>
+                        {(videoAsset || customVideoUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVideoAsset(null);
+                              setCustomVideoUrl('');
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-red-400 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>إزالة</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <label
+                        className="flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs font-medium cursor-pointer hover:border-[#F2B204]"
+                        style={{ borderColor: 'rgba(242, 178, 4, 0.45)' }}
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#F2B204]" />
+                        <span>
+                          {videoAsset
+                            ? `تم تجهيز الفيديو (${videoAsset.sizeKb} KB)`
+                            : 'رفع فيديو قصير MP4 (أقل من 690 KB)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm"
+                          onChange={(e) => void handleCreateVideoFile(e)}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {!videoAsset && (
+                        <input
+                          type="url"
+                          dir="ltr"
+                          value={customVideoUrl}
+                          onChange={(e) => setCustomVideoUrl(e.target.value)}
+                          placeholder="أو رابط MP4 مباشر للفيديوهات الأكبر (https://...)"
+                          className="w-full rounded-lg border px-3 py-2 text-xs font-mono-num"
+                          style={{
+                            backgroundColor: '#16233A',
+                            borderColor: 'rgba(245, 242, 234, 0.14)',
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {mediaPrepError && (
+                    <p className="text-xs font-medium text-red-400">
+                      {mediaPrepError}
+                    </p>
+                  )}
+                </div>
+
                 {createError && (
                   <p className="text-xs font-medium text-red-400">
                     {createError}
@@ -897,6 +1222,30 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                           </div>
                         )}
 
+                        {(ev.config.customBgUrl ||
+                          ev.config.customVideoUrl ||
+                          savedMediaEventId === ev.eventId) && (
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            {ev.config.customBgUrl && (
+                              <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[#CFD7E3]">
+                                <ImageIcon className="h-3 w-3 text-[#F2B204]" />
+                                <span>خلفية مخصصة</span>
+                              </span>
+                            )}
+                            {ev.config.customVideoUrl && (
+                              <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[#CFD7E3]">
+                                <Film className="h-3 w-3 text-[#F2B204]" />
+                                <span>فيديو مخصص للظرف</span>
+                              </span>
+                            )}
+                            {savedMediaEventId === ev.eventId && (
+                              <span className="text-emerald-400 font-semibold">
+                                تم حفظ الوسائط ✓
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         <div className="flex flex-wrap gap-2 pt-1">
                           <button
                             type="button"
@@ -941,6 +1290,25 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                                 <span>رابط إدارة العميل</span>
                               </>
                             )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openMediaEditor(ev)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer"
+                            style={{
+                              borderColor:
+                                editingMediaEventId === ev.eventId
+                                  ? '#F2B204'
+                                  : 'rgba(245, 242, 234, 0.2)',
+                              color:
+                                editingMediaEventId === ev.eventId
+                                  ? '#F2B204'
+                                  : '#F5F2EA',
+                            }}
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            <span>تعديل الخلفية والفيديو</span>
                           </button>
 
                           <a
@@ -995,6 +1363,187 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                             </button>
                           )}
                         </div>
+
+                        {editingMediaEventId === ev.eventId && (
+                          <div
+                            className="rounded-xl border p-4 space-y-3"
+                            style={{
+                              backgroundColor: '#0E1726',
+                              borderColor: 'rgba(242, 178, 4, 0.35)',
+                            }}
+                          >
+                            <div className="flex items-center justify-between">
+                              <p className="text-xs font-bold text-[#F2B204]">
+                                تحديث خلفية المتصفح وفيديو فتح الظرف
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setEditingMediaEventId(null)}
+                                className="text-[#93A2B8] cursor-pointer"
+                                aria-label="إغلاق"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </div>
+
+                            {/* Edit Background Image */}
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-semibold text-[#CFD7E3]">
+                                  صورة خلفية المتصفح
+                                </span>
+                                {(ev.config.customBgUrl ||
+                                  editBgAsset ||
+                                  editBgUrl) &&
+                                  !editClearBg && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditBgAsset(null);
+                                        setEditBgUrl('');
+                                        setEditClearBg(true);
+                                      }}
+                                      className="text-red-400 cursor-pointer"
+                                    >
+                                      حذف الخلفية والعودة للقالب
+                                    </button>
+                                  )}
+                              </div>
+
+                              <label
+                                className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-1.5 text-[11px] cursor-pointer"
+                                style={{
+                                  borderColor: 'rgba(242, 178, 4, 0.45)',
+                                }}
+                              >
+                                <Upload className="h-3.5 w-3.5 text-[#F2B204]" />
+                                <span>
+                                  {editBgAsset
+                                    ? `تم تجهيز الصورة (${editBgAsset.sizeKb} KB)`
+                                    : editClearBg
+                                      ? 'سيتم إزالة الخلفية المخصصة'
+                                      : 'رفع صورة خلفية جديدة'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => void handleEditBgFile(e)}
+                                  className="hidden"
+                                />
+                              </label>
+
+                              {!editBgAsset && !editClearBg && (
+                                <input
+                                  type="url"
+                                  dir="ltr"
+                                  value={editBgUrl}
+                                  onChange={(e) => setEditBgUrl(e.target.value)}
+                                  placeholder="أو رابط صورة مباشر (https://...)"
+                                  className="w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-mono-num"
+                                  style={{
+                                    backgroundColor: '#16233A',
+                                    borderColor: 'rgba(245, 242, 234, 0.14)',
+                                  }}
+                                />
+                              )}
+                            </div>
+
+                            {/* Edit Envelope Video */}
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-semibold text-[#CFD7E3]">
+                                  فيديو فتح الظرف
+                                </span>
+                                {(ev.config.customVideoUrl ||
+                                  editVideoAsset ||
+                                  editVideoUrl) &&
+                                  !editClearVideo && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditVideoAsset(null);
+                                        setEditVideoUrl('');
+                                        setEditClearVideo(true);
+                                      }}
+                                      className="text-red-400 cursor-pointer"
+                                    >
+                                      حذف الفيديو واستخدام الظرف الافتراضي
+                                    </button>
+                                  )}
+                              </div>
+
+                              <label
+                                className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-1.5 text-[11px] cursor-pointer"
+                                style={{
+                                  borderColor: 'rgba(242, 178, 4, 0.45)',
+                                }}
+                              >
+                                <Upload className="h-3.5 w-3.5 text-[#F2B204]" />
+                                <span>
+                                  {editVideoAsset
+                                    ? `تم تجهيز الفيديو (${editVideoAsset.sizeKb} KB)`
+                                    : editClearVideo
+                                      ? 'سيتم إزالة الفيديو المخصص'
+                                      : 'رفع فيديو قصير MP4 (أقل من 690 KB)'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="video/mp4,video/webm"
+                                  onChange={(e) => void handleEditVideoFile(e)}
+                                  className="hidden"
+                                />
+                              </label>
+
+                              {!editVideoAsset && !editClearVideo && (
+                                <input
+                                  type="url"
+                                  dir="ltr"
+                                  value={editVideoUrl}
+                                  onChange={(e) =>
+                                    setEditVideoUrl(e.target.value)
+                                  }
+                                  placeholder="أو رابط MP4 مباشر (https://...)"
+                                  className="w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-mono-num"
+                                  style={{
+                                    backgroundColor: '#16233A',
+                                    borderColor: 'rgba(245, 242, 234, 0.14)',
+                                  }}
+                                />
+                              )}
+                            </div>
+
+                            {editMediaError && (
+                              <p className="text-[11px] text-red-400">
+                                {editMediaError}
+                              </p>
+                            )}
+
+                            <div className="flex gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={savingMedia}
+                                onClick={() => void handleSaveEventMedia(ev)}
+                                className="rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-60"
+                                style={{
+                                  backgroundColor: '#F2B204',
+                                  color: '#142B4D',
+                                }}
+                              >
+                                {savingMedia ? 'جارٍ الحفظ...' : 'حفظ الوسائط'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingMediaEventId(null)}
+                                className="rounded-lg border px-3 py-1.5 text-xs cursor-pointer"
+                                style={{
+                                  borderColor: 'rgba(245, 242, 234, 0.2)',
+                                }}
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

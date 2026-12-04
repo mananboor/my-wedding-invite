@@ -7,6 +7,7 @@ import { EventTemplatePreset } from '../types/wedding';
 
 interface MedicalBackdropProps {
   template?: EventTemplatePreset;
+  customBgUrl?: string | null;
 }
 
 const TEMPLATE_GRADIENTS: Record<Exclude<EventTemplatePreset, 'medical'>, string> = {
@@ -20,6 +21,7 @@ const TEMPLATE_GRADIENTS: Record<Exclude<EventTemplatePreset, 'medical'>, string
 
 export const MedicalBackdrop: React.FC<MedicalBackdropProps> = ({
   template = 'medical',
+  customBgUrl,
 }) => {
   const [scrollRatio, setScrollRatio] = useState(0);
 
@@ -47,7 +49,14 @@ export const MedicalBackdrop: React.FC<MedicalBackdropProps> = ({
       aria-hidden="true"
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
     >
-      {template === 'medical' ? (
+      {customBgUrl ? (
+        <img
+          src={customBgUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full object-cover object-center scale-[1.03]"
+        />
+      ) : template === 'medical' ? (
         <>
           <img
             src={MEDICAL_BG_MAIN}
@@ -69,7 +78,6 @@ export const MedicalBackdrop: React.FC<MedicalBackdropProps> = ({
             className="absolute inset-0 transition-opacity duration-500"
             style={{ background: TEMPLATE_GRADIENTS[template] }}
           />
-          {/* Subtle architectural Islamic/floral geometric lattice */}
           <svg
             className="absolute inset-0 h-full w-full opacity-[0.07]"
             xmlns="http://www.w3.org/2000/svg"

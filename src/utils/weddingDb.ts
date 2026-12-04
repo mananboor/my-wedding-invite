@@ -187,6 +187,8 @@ function mapConfigFields(data: Record<string, unknown>): WeddingConfig {
         : 'royal',
     requireOfficialInvite: Boolean(data.requireOfficialInvite),
     template: safeTemplate,
+    customBgUrl: String(data.customBgUrl ?? ''),
+    customVideoUrl: String(data.customVideoUrl ?? ''),
   };
 }
 
@@ -349,6 +351,8 @@ export async function savePublicSettings(
     await updateDoc(doc(db, EVENTS_COLLECTION, eventId), {
       ...sanitizeBaseFields(config),
       template: config.template ?? 'classic',
+      customBgUrl: truncate(config.customBgUrl || '', 300),
+      customVideoUrl: truncate(config.customVideoUrl || '', 300),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -676,6 +680,54 @@ export function subscribeAllClientEvents(
   );
 }
 
+export const FIRESTORE_ASSET_FLAG = '__firestore__';
+
+export async function saveEventMediaAsset(
+  eventId: string,
+  assetId: 'bg' | 'video',
+  dataUrl: string,
+  mimeType: string
+): Promise<void> {
+  const path = `${EVENTS_COLLECTION}/${eventId}/assets/${assetId}`;
+  try {
+    await setDoc(doc(db, EVENTS_COLLECTION, eventId, 'assets', assetId), {
+      dataUrl,
+      mimeType: truncate(mimeType, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchEventMediaAsset(
+  eventId: string,
+  assetId: 'bg' | 'video'
+): Promise<string | null> {
+  const path = `${EVENTS_COLLECTION}/${eventId}/assets/${assetId}`;
+  try {
+    const snap = await getDoc(
+      doc(db, EVENTS_COLLECTION, eventId, 'assets', assetId)
+    );
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return typeof data.dataUrl === 'string' ? data.dataUrl : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function deleteEventMediaAsset(
+  eventId: string,
+  assetId: 'bg' | 'video'
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, EVENTS_COLLECTION, eventId, 'assets', assetId));
+  } catch {
+    // Ignore missing asset errors during cleanup
+  }
+}
+
 export async function createClientEvent(params: {
   eventId: string;
   template: EventTemplatePreset;
@@ -683,6 +735,8 @@ export async function createClientEvent(params: {
   adminEmail: string;
   clientPhone: string;
   packageLabel: string;
+  bgAsset?: { dataUrl: string; mimeType: string } | null;
+  videoAsset?: { dataUrl: string; mimeType: string } | null;
 }): Promise<void> {
   const cleanEventId = params.eventId
     .trim()
@@ -701,18 +755,44 @@ export async function createClientEvent(params: {
     throw new Error('يرجى إدخال بريد إلكتروني صحيح للعميل.');
   }
 
+  const customBgUrl = params.bgAsset
+    ? FIRESTORE_ASSET_FLAG
+    : truncate(params.config.customBgUrl || '', 300);
+  const customVideoUrl = params.videoAsset
+    ? FIRESTORE_ASSET_FLAG
+    : truncate(params.config.customVideoUrl || '', 300);
+
   const eventPath = `${EVENTS_COLLECTION}/${cleanEventId}`;
   try {
     await setDoc(doc(db, EVENTS_COLLECTION, cleanEventId), {
       eventId: cleanEventId,
       active: true,
       template: params.template,
+      customBgUrl,
+      customVideoUrl,
       ...sanitizeBaseFields(params.config),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, eventPath);
+  }
+
+  if (params.bgAsset) {
+    await saveEventMediaAsset(
+      cleanEventId,
+      'bg',
+      params.bgAsset.dataUrl,
+      params.bgAsset.mimeType
+    );
+  }
+  if (params.videoAsset) {
+    await saveEventMediaAsset(
+      cleanEventId,
+      'video',
+      params.videoAsset.dataUrl,
+      params.videoAsset.mimeType
+    );
   }
 
   const adminPath = `${EVENTS_COLLECTION}/${cleanEventId}/private/admin`;
@@ -732,6 +812,56 @@ export async function createClientEvent(params: {
   }
 }
 
+export async function updateClientEventMedia(params: {
+  eventId: string;
+  customBgUrl: string;
+  customVideoUrl: string;
+  bgAsset?: { dataUrl: string; mimeType: string } | null;
+  videoAsset?: { dataUrl: string; mimeType: string } | null;
+  clearBg?: boolean;
+  clearVideo?: boolean;
+}): Promise<void> {
+  let finalBg = truncate(params.customBgUrl, 300);
+  let finalVideo = truncate(params.customVideoUrl, 300);
+
+  if (params.bgAsset) {
+    await saveEventMediaAsset(
+      params.eventId,
+      'bg',
+      params.bgAsset.dataUrl,
+      params.bgAsset.mimeType
+    );
+    finalBg = FIRESTORE_ASSET_FLAG;
+  } else if (params.clearBg) {
+    await deleteEventMediaAsset(params.eventId, 'bg');
+    finalBg = '';
+  }
+
+  if (params.videoAsset) {
+    await saveEventMediaAsset(
+      params.eventId,
+      'video',
+      params.videoAsset.dataUrl,
+      params.videoAsset.mimeType
+    );
+    finalVideo = FIRESTORE_ASSET_FLAG;
+  } else if (params.clearVideo) {
+    await deleteEventMediaAsset(params.eventId, 'video');
+    finalVideo = '';
+  }
+
+  const path = `${EVENTS_COLLECTION}/${params.eventId}`;
+  try {
+    await updateDoc(doc(db, EVENTS_COLLECTION, params.eventId), {
+      customBgUrl: finalBg,
+      customVideoUrl: finalVideo,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function setClientEventActive(
   eventId: string,
   active: boolean
@@ -748,6 +878,9 @@ export async function setClientEventActive(
 }
 
 export async function deleteClientEvent(eventId: string): Promise<void> {
+  await deleteEventMediaAsset(eventId, 'bg');
+  await deleteEventMediaAsset(eventId, 'video');
+
   const adminPath = `${EVENTS_COLLECTION}/${eventId}/private/admin`;
   try {
     await deleteDoc(doc(db, EVENTS_COLLECTION, eventId, 'private', 'admin'));

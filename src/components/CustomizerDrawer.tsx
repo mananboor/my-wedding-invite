@@ -89,11 +89,14 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
   const [copiedVipUrl, setCopiedVipUrl] = useState(false);
   const [vipError, setVipError] = useState('');
 
+  const isClientAdminOnly = Boolean(eventId) && !isSuperAdmin;
+  const visibleTab: DrawerTab = isClientAdminOnly ? 'scanner' : activeTab;
+
   useEffect(() => {
-    if (initialVerifyId) {
+    if (initialVerifyId || isClientAdminOnly) {
       setActiveTab('scanner');
     }
-  }, [initialVerifyId]);
+  }, [initialVerifyId, isClientAdminOnly]);
 
   if (!isOpen) return null;
 
@@ -229,13 +232,17 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
           style={{ borderColor: 'var(--border-hairline)' }}
         >
           <div>
-            <h2 className="font-display text-xl font-bold">
-              لوحة المشرف وبوابة التحقق (QR)
+            <h2 className="font-display text-lg sm:text-xl font-bold leading-snug">
+              {isClientAdminOnly
+                ? `فحص الكود فقط من قبل المشرف لإدارة (${config.groomName} و${config.brideName})`
+                : 'لوحة المشرف وبوابة التحقق (QR)'}
             </h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {eventId
-                ? `إدارة مناسبة: /e/${eventId}`
-                : 'فحص بطاقات الضيوف، إصدار الدعوات الرسمية، وتعديل التفاصيل'}
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              {isClientAdminOnly
+                ? 'التحقق من بطاقات دخول الضيوف عند البوابة بهذه المناسبة فقط'
+                : eventId
+                  ? `إدارة مناسبة: /e/${eventId}`
+                  : 'فحص بطاقات الضيوف، إصدار الدعوات الرسمية، وتعديل التفاصيل'}
             </p>
           </div>
           <button
@@ -334,93 +341,95 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
           )}
         </div>
 
-        {/* Segmented Tabs */}
-        <div
-          className="border-b px-4 py-3 sm:px-6"
-          style={{ borderColor: 'var(--border-hairline)' }}
-        >
+        {/* Segmented Tabs (Hidden in client-admin QR-only mode) */}
+        {!isClientAdminOnly && (
           <div
-            className="grid grid-cols-4 gap-1 rounded-xl p-1 border"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-hairline)',
-            }}
+            className="border-b px-4 py-3 sm:px-6"
+            style={{ borderColor: 'var(--border-hairline)' }}
           >
-            <button
-              type="button"
-              onClick={() => setActiveTab('scanner')}
-              className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+            <div
+              className="grid grid-cols-4 gap-1 rounded-xl p-1 border"
               style={{
-                backgroundColor:
-                  activeTab === 'scanner'
-                    ? 'var(--accent-primary)'
-                    : 'transparent',
-                color:
-                  activeTab === 'scanner'
-                    ? 'var(--accent-on-primary)'
-                    : 'var(--text-secondary)',
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border-hairline)',
               }}
             >
-              <QrCode className="h-3.5 w-3.5 hidden sm:inline" />
-              <span>فحص QR</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('guests')}
-              className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  activeTab === 'guests'
-                    ? 'var(--accent-primary)'
-                    : 'transparent',
-                color:
-                  activeTab === 'guests'
-                    ? 'var(--accent-on-primary)'
-                    : 'var(--text-secondary)',
-              }}
-            >
-              الضيوف
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('details')}
-              className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  activeTab === 'details'
-                    ? 'var(--accent-primary)'
-                    : 'transparent',
-                color:
-                  activeTab === 'details'
-                    ? 'var(--accent-on-primary)'
-                    : 'var(--text-secondary)',
-              }}
-            >
-              التفاصيل
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('cloudflare')}
-              className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  activeTab === 'cloudflare'
-                    ? 'var(--accent-primary)'
-                    : 'transparent',
-                color:
-                  activeTab === 'cloudflare'
-                    ? 'var(--accent-on-primary)'
-                    : 'var(--text-secondary)',
-              }}
-            >
-              النشر
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('scanner')}
+                className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    visibleTab === 'scanner'
+                      ? 'var(--accent-primary)'
+                      : 'transparent',
+                  color:
+                    visibleTab === 'scanner'
+                      ? 'var(--accent-on-primary)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                <QrCode className="h-3.5 w-3.5 hidden sm:inline" />
+                <span>فحص QR</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('guests')}
+                className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    visibleTab === 'guests'
+                      ? 'var(--accent-primary)'
+                      : 'transparent',
+                  color:
+                    visibleTab === 'guests'
+                      ? 'var(--accent-on-primary)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                الضيوف
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('details')}
+                className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    visibleTab === 'details'
+                      ? 'var(--accent-primary)'
+                      : 'transparent',
+                  color:
+                    visibleTab === 'details'
+                      ? 'var(--accent-on-primary)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                التفاصيل
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('cloudflare')}
+                className="min-h-[38px] rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    visibleTab === 'cloudflare'
+                      ? 'var(--accent-primary)'
+                      : 'transparent',
+                  color:
+                    visibleTab === 'cloudflare'
+                      ? 'var(--accent-on-primary)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                النشر
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
-          {activeTab === 'scanner' &&
+          {visibleTab === 'scanner' &&
             (isVerifiedAdmin ? (
               <AdminQrScanner
                 eventId={eventId}
@@ -464,7 +473,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
               </div>
             ))}
 
-          {activeTab === 'details' && (
+          {!isClientAdminOnly && visibleTab === 'details' && (
             <>
               {eventId && (
                 <div>
@@ -806,7 +815,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
             </>
           )}
 
-          {activeTab === 'guests' && (
+          {!isClientAdminOnly && visibleTab === 'guests' && (
             <div className="space-y-6">
               {isVerifiedAdmin && (
                 <div
@@ -1073,7 +1082,7 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
             </div>
           )}
 
-          {activeTab === 'cloudflare' && (
+          {!isClientAdminOnly && visibleTab === 'cloudflare' && (
             <div className="space-y-6">
               {isSuperAdmin && (
                 <div
@@ -1214,18 +1223,22 @@ export const CustomizerDrawer: React.FC<CustomizerDrawerProps> = ({
 
         {/* Drawer Footer */}
         <div
-          className="flex items-center justify-between border-t px-6 py-4"
+          className={`flex items-center border-t px-6 py-4 ${
+            isClientAdminOnly ? 'justify-end' : 'justify-between'
+          }`}
           style={{ borderColor: 'var(--border-hairline)' }}
         >
-          <button
-            type="button"
-            onClick={onResetConfig}
-            className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer hover:underline"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>استعادة النص الافتراضي</span>
-          </button>
+          {!isClientAdminOnly && (
+            <button
+              type="button"
+              onClick={onResetConfig}
+              className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer hover:underline"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>استعادة النص الافتراضي</span>
+            </button>
+          )}
 
           <button
             type="button"

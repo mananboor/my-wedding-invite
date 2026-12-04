@@ -106,14 +106,14 @@ service cloud.firestore {
 
     function isValidClientEvent(data, eventId) {
       return data.keys().hasAll([
-          'eventId', 'active', 'template',
+          'eventId', 'active', 'template', 'customBgUrl', 'customVideoUrl',
           'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
           'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
           'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
           'theme', 'requireOfficialInvite', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'eventId', 'active', 'template',
+          'eventId', 'active', 'template', 'customBgUrl', 'customVideoUrl',
           'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
           'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
           'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
@@ -122,6 +122,8 @@ service cloud.firestore {
         data.eventId is string && data.eventId == eventId &&
         data.active is bool &&
         data.template in ['medical', 'classic', 'emerald', 'obsidian_rose'] &&
+        data.customBgUrl is string && data.customBgUrl.size() <= 300 &&
+        data.customVideoUrl is string && data.customVideoUrl.size() <= 300 &&
         data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 60 &&
         data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 60 &&
         data.groomFamily is string && data.groomFamily.size() >= 1 && data.groomFamily.size() <= 80 &&
@@ -140,6 +142,14 @@ service cloud.firestore {
         data.theme in ['royal', 'ivory', 'obsidian'] &&
         data.requireOfficialInvite is bool &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEventMediaAsset(data) {
+      return data.keys().hasAll(['dataUrl', 'mimeType', 'updatedAt']) &&
+        data.keys().hasOnly(['dataUrl', 'mimeType', 'updatedAt']) &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 960000 &&
+        data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 60 &&
         data.updatedAt is timestamp;
     }
 
@@ -287,26 +297,27 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isValidEventId(eventId) &&
+      // Only platform Super-Admin can alter client event configuration/media
+      allow update: if isSuperAdmin() &&
+        isValidEventId(eventId) &&
         isValidClientEvent(incoming(), eventId) &&
         incoming().eventId == existing().eventId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        (
-          isSuperAdmin() ||
-          (
-            isEventAdmin(eventId) &&
-            incoming().active == existing().active &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'template', 'groomName', 'brideName', 'groomFamily', 'brideFamily',
-              'monogram', 'verse', 'invitationLead', 'eventDateIso', 'displayDateAr',
-              'displayTimeAr', 'city', 'venueName', 'venueAddress', 'mapsUrl',
-              'whatsappPhone', 'theme', 'requireOfficialInvite', 'updatedAt'
-            ])
-          )
-        );
+        incoming().updatedAt == request.time;
 
       allow delete: if isSuperAdmin() && isValidEventId(eventId);
+
+      // Per-event custom background image and envelope video
+      match /assets/{assetId} {
+        allow get: if isSuperAdmin() || (isValidEventId(eventId) && assetId in ['bg', 'video'] && isEventActive(eventId));
+        allow list: if false;
+        allow create, update: if isSuperAdmin() &&
+          isValidEventId(eventId) &&
+          assetId in ['bg', 'video'] &&
+          isValidEventMediaAsset(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isSuperAdmin() && isValidEventId(eventId) && assetId in ['bg', 'video'];
+      }
 
       // Isolated PII document storing client admin email
       match /private/{docId} {
@@ -329,7 +340,7 @@ service cloud.firestore {
         allow delete: if isSuperAdmin() && isValidEventId(eventId) && docId == 'admin';
       }
 
-      // Per-event Verifiable QR Passes
+      // Per-event Verifiable QR Passes (Client Event Admin can verify & check-in ONLY)
       match /passes/{passId} {
         allow get: if isEventAdmin(eventId) || isValidPassId(passId);
         allow list: if isEventAdmin(eventId);
@@ -340,7 +351,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           (
-            (isEventAdmin(eventId) && exists(/databases/$(database)/documents/events/$(eventId))) ||
+            (isSuperAdmin() && exists(/databases/$(database)/documents/events/$(eventId))) ||
             (
               incoming().source == 'guest' &&
               incoming().status == 'active' &&
@@ -374,10 +385,13 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly(['checkedIn', 'checkedInAt', 'updatedAt'])
             ) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestsCount', 'attending', 'updatedAt'])
+            (
+              isSuperAdmin() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestsCount', 'attending', 'updatedAt'])
+            )
           );
 
-        allow delete: if isEventAdmin(eventId) && isValidEventId(eventId) && isValidPassId(passId);
+        allow delete: if isSuperAdmin() && isValidEventId(eventId) && isValidPassId(passId);
       }
 
       // Per-event Guestbook Wishes Wall
@@ -392,14 +406,14 @@ service cloud.firestore {
           isEventActive(eventId) &&
           (isEventAdmin(eventId) || incoming().approved == true);
 
-        allow update: if isEventAdmin(eventId) &&
+        allow update: if isSuperAdmin() &&
           isValidEventId(eventId) &&
           isValidId(wishId) &&
           isValidGuestWish(incoming()) &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'wish', 'guestName']);
 
-        allow delete: if isEventAdmin(eventId) && isValidEventId(eventId) && isValidId(wishId);
+        allow delete: if isSuperAdmin() && isValidEventId(eventId) && isValidId(wishId);
       }
     }
 
