@@ -85,8 +85,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [mapsUrl, setMapsUrl] = useState('https://maps.google.com');
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [customBgUrl, setCustomBgUrl] = useState('');
+  const [customStoryImgUrl, setCustomStoryImgUrl] = useState('');
   const [customVideoUrl, setCustomVideoUrl] = useState('');
   const [bgAsset, setBgAsset] = useState<PreparedMediaAsset | null>(null);
+  const [storyAsset, setStoryAsset] = useState<PreparedMediaAsset | null>(null);
   const [videoAsset, setVideoAsset] = useState<PreparedMediaAsset | null>(null);
   const [mediaPrepError, setMediaPrepError] = useState('');
   const [creating, setCreating] = useState(false);
@@ -98,11 +100,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     null
   );
   const [editBgUrl, setEditBgUrl] = useState('');
+  const [editStoryUrl, setEditStoryUrl] = useState('');
   const [editVideoUrl, setEditVideoUrl] = useState('');
   const [editBgAsset, setEditBgAsset] = useState<PreparedMediaAsset | null>(null);
+  const [editStoryAsset, setEditStoryAsset] =
+    useState<PreparedMediaAsset | null>(null);
   const [editVideoAsset, setEditVideoAsset] =
     useState<PreparedMediaAsset | null>(null);
   const [editClearBg, setEditClearBg] = useState(false);
+  const [editClearStory, setEditClearStory] = useState(false);
   const [editClearVideo, setEditClearVideo] = useState(false);
   const [editMediaError, setEditMediaError] = useState('');
   const [savingMedia, setSavingMedia] = useState(false);
@@ -176,6 +182,24 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     }
   };
 
+  const handleCreateStoryFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMediaPrepError('');
+    try {
+      const prepared = await compressImageToDataUrl(file);
+      setStoryAsset(prepared);
+      setCustomStoryImgUrl('');
+    } catch (err) {
+      setMediaPrepError(
+        err instanceof Error ? err.message : 'تعذر معالجة صورة الدعوة.'
+      );
+    }
+  };
+
   const handleCreateVideoFile = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -205,6 +229,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         ? ev.config.customBgUrl
         : ''
     );
+    setEditStoryUrl(
+      ev.config.customStoryImgUrl &&
+        ev.config.customStoryImgUrl !== FIRESTORE_ASSET_FLAG
+        ? ev.config.customStoryImgUrl
+        : ''
+    );
     setEditVideoUrl(
       ev.config.customVideoUrl &&
         ev.config.customVideoUrl !== FIRESTORE_ASSET_FLAG
@@ -212,8 +242,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         : ''
     );
     setEditBgAsset(null);
+    setEditStoryAsset(null);
     setEditVideoAsset(null);
     setEditClearBg(false);
+    setEditClearStory(false);
     setEditClearVideo(false);
     setEditMediaError('');
   };
@@ -231,6 +263,25 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     } catch (err) {
       setEditMediaError(
         err instanceof Error ? err.message : 'تعذر معالجة صورة الخلفية.'
+      );
+    }
+  };
+
+  const handleEditStoryFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setEditMediaError('');
+    try {
+      const prepared = await compressImageToDataUrl(file);
+      setEditStoryAsset(prepared);
+      setEditStoryUrl('');
+      setEditClearStory(false);
+    } catch (err) {
+      setEditMediaError(
+        err instanceof Error ? err.message : 'تعذر معالجة صورة الدعوة.'
       );
     }
   };
@@ -263,6 +314,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         !editClearBg &&
         !editBgUrl.trim() &&
         ev.config.customBgUrl === FIRESTORE_ASSET_FLAG;
+      const keepExistingStory =
+        !editStoryAsset &&
+        !editClearStory &&
+        !editStoryUrl.trim() &&
+        ev.config.customStoryImgUrl === FIRESTORE_ASSET_FLAG;
       const keepExistingVideo =
         !editVideoAsset &&
         !editClearVideo &&
@@ -272,12 +328,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       await updateClientEventMedia({
         eventId: ev.eventId,
         customBgUrl: keepExistingBg ? FIRESTORE_ASSET_FLAG : editBgUrl.trim(),
+        customStoryImgUrl: keepExistingStory
+          ? FIRESTORE_ASSET_FLAG
+          : editStoryUrl.trim(),
         customVideoUrl: keepExistingVideo
           ? FIRESTORE_ASSET_FLAG
           : editVideoUrl.trim(),
         bgAsset: editBgAsset,
+        storyAsset: editStoryAsset,
         videoAsset: editVideoAsset,
         clearBg: editClearBg,
+        clearStory: editClearStory,
         clearVideo: editClearVideo,
       });
 
@@ -327,6 +388,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         packageLabel: packageLabel.trim(),
         bgAsset,
         videoAsset,
+        storyAsset,
         config: {
           ...DEFAULT_WEDDING_CONFIG,
           template,
@@ -347,6 +409,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           whatsappPhone: whatsappPhone.trim(),
           customBgUrl: customBgUrl.trim(),
           customVideoUrl: customVideoUrl.trim(),
+          customStoryImgUrl: customStoryImgUrl.trim(),
           requireOfficialInvite: false,
         },
       });
@@ -358,8 +421,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       setClientPhone('');
       setVenueName('');
       setCustomBgUrl('');
+      setCustomStoryImgUrl('');
       setCustomVideoUrl('');
       setBgAsset(null);
+      setStoryAsset(null);
       setVideoAsset(null);
       setMediaPrepError('');
       setShowCreateForm(false);
@@ -911,11 +976,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                       الوسائط المخصصة للدعوة (اختياري)
                     </h3>
                     <p className="mt-1 text-xs text-[#93A2B8]">
-                      يمكنك رفع صورة خلفية للمتصفح وفيديو لفتح الظرف، أو تركهما لاستخدام تصميم القالب الافتراضي.
+                      يمكنك رفع صورة خلفية المتصفح، وصورة البطاقة داخل الدعوة، وفيديو فتح الظرف، أو تركها لاستخدام تصميم القالب الافتراضي.
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                     {/* Background Image */}
                     <div
                       className="rounded-lg border p-3.5 space-y-2.5"
@@ -949,7 +1014,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                         <span>
                           {bgAsset
                             ? `تم تجهيز الصورة (${bgAsset.sizeKb} KB)`
-                            : 'رفع صورة من الجهاز (يتم ضغطها تلقائياً)'}
+                            : 'رفع صورة الخلفية'}
                         </span>
                         <input
                           type="file"
@@ -971,6 +1036,71 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                           dir="ltr"
                           value={customBgUrl}
                           onChange={(e) => setCustomBgUrl(e.target.value)}
+                          placeholder="أو الصق رابط صورة مباشر (https://...)"
+                          className="w-full rounded-lg border px-3 py-2 text-xs font-mono-num"
+                          style={{
+                            backgroundColor: '#16233A',
+                            borderColor: 'rgba(245, 242, 234, 0.14)',
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    {/* Story Card Photo Inside Invitation */}
+                    <div
+                      className="rounded-lg border p-3.5 space-y-2.5"
+                      style={{ borderColor: 'rgba(245, 242, 234, 0.12)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2B204]">
+                          <ImageIcon className="h-4 w-4" />
+                          <span>صورة داخل الدعوة</span>
+                        </span>
+                        {(storyAsset || customStoryImgUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStoryAsset(null);
+                              setCustomStoryImgUrl('');
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-red-400 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>إزالة</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <label
+                        className="flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs font-medium cursor-pointer hover:border-[#F2B204]"
+                        style={{ borderColor: 'rgba(242, 178, 4, 0.45)' }}
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#F2B204]" />
+                        <span>
+                          {storyAsset
+                            ? `تم تجهيز الصورة (${storyAsset.sizeKb} KB)`
+                            : 'رفع صورة العروسين/الدعوة'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleCreateStoryFile(e)}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {storyAsset ? (
+                        <img
+                          src={storyAsset.dataUrl}
+                          alt="معاينة صورة الدعوة"
+                          className="h-24 w-full rounded-lg object-cover border border-white/10"
+                        />
+                      ) : (
+                        <input
+                          type="url"
+                          dir="ltr"
+                          value={customStoryImgUrl}
+                          onChange={(e) => setCustomStoryImgUrl(e.target.value)}
                           placeholder="أو الصق رابط صورة مباشر (https://...)"
                           className="w-full rounded-lg border px-3 py-2 text-xs font-mono-num"
                           style={{
@@ -1223,6 +1353,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                         )}
 
                         {(ev.config.customBgUrl ||
+                          ev.config.customStoryImgUrl ||
                           ev.config.customVideoUrl ||
                           savedMediaEventId === ev.eventId) && (
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -1230,6 +1361,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                               <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[#CFD7E3]">
                                 <ImageIcon className="h-3 w-3 text-[#F2B204]" />
                                 <span>خلفية مخصصة</span>
+                              </span>
+                            )}
+                            {ev.config.customStoryImgUrl && (
+                              <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[#CFD7E3]">
+                                <ImageIcon className="h-3 w-3 text-[#F2B204]" />
+                                <span>صورة داخل الدعوة</span>
                               </span>
                             )}
                             {ev.config.customVideoUrl && (
@@ -1308,7 +1445,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                             }}
                           >
                             <ImageIcon className="h-3.5 w-3.5" />
-                            <span>تعديل الخلفية والفيديو</span>
+                            <span>تعديل الصور والفيديو</span>
                           </button>
 
                           <a
@@ -1374,7 +1511,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                           >
                             <div className="flex items-center justify-between">
                               <p className="text-xs font-bold text-[#F2B204]">
-                                تحديث خلفية المتصفح وفيديو فتح الظرف
+                                تحديث الخلفية وصورة الدعوة وفيديو فتح الظرف
                               </p>
                               <button
                                 type="button"
@@ -1438,6 +1575,70 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                                   dir="ltr"
                                   value={editBgUrl}
                                   onChange={(e) => setEditBgUrl(e.target.value)}
+                                  placeholder="أو رابط صورة مباشر (https://...)"
+                                  className="w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-mono-num"
+                                  style={{
+                                    backgroundColor: '#16233A',
+                                    borderColor: 'rgba(245, 242, 234, 0.14)',
+                                  }}
+                                />
+                              )}
+                            </div>
+
+                            {/* Edit Story Photo Inside Invitation */}
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-semibold text-[#CFD7E3]">
+                                  صورة داخل الدعوة
+                                </span>
+                                {(ev.config.customStoryImgUrl ||
+                                  editStoryAsset ||
+                                  editStoryUrl) &&
+                                  !editClearStory && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditStoryAsset(null);
+                                        setEditStoryUrl('');
+                                        setEditClearStory(true);
+                                      }}
+                                      className="text-red-400 cursor-pointer"
+                                    >
+                                      حذف الصورة والعودة للقالب
+                                    </button>
+                                  )}
+                              </div>
+
+                              <label
+                                className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-1.5 text-[11px] cursor-pointer"
+                                style={{
+                                  borderColor: 'rgba(242, 178, 4, 0.45)',
+                                }}
+                              >
+                                <Upload className="h-3.5 w-3.5 text-[#F2B204]" />
+                                <span>
+                                  {editStoryAsset
+                                    ? `تم تجهيز الصورة (${editStoryAsset.sizeKb} KB)`
+                                    : editClearStory
+                                      ? 'سيتم إزالة صورة الدعوة المخصصة'
+                                      : 'رفع صورة جديدة داخل الدعوة'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => void handleEditStoryFile(e)}
+                                  className="hidden"
+                                />
+                              </label>
+
+                              {!editStoryAsset && !editClearStory && (
+                                <input
+                                  type="url"
+                                  dir="ltr"
+                                  value={editStoryUrl}
+                                  onChange={(e) =>
+                                    setEditStoryUrl(e.target.value)
+                                  }
                                   placeholder="أو رابط صورة مباشر (https://...)"
                                   className="w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-mono-num"
                                   style={{

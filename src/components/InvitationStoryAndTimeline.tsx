@@ -1,17 +1,26 @@
-import React, { useState } from 'react';
-import { Stethoscope } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Heart } from 'lucide-react';
 import { MEDICAL_BG_SECONDARY } from '../data/defaultWedding';
-import { WeddingConfig } from '../types/wedding';
+import { EventTemplatePreset, WeddingConfig } from '../types/wedding';
 import { RevealOnScroll } from './RevealOnScroll';
 
 interface InvitationStoryAndTimelineProps {
   config: WeddingConfig;
+  template?: EventTemplatePreset;
+  customStoryImgUrl?: string | null;
 }
 
 export const InvitationStoryAndTimeline: React.FC<
   InvitationStoryAndTimelineProps
-> = ({ config }) => {
+> = ({ config, template = 'medical', customStoryImgUrl }) => {
   const [imageError, setImageError] = useState(false);
+
+  const activePhotoSrc =
+    customStoryImgUrl || (template === 'medical' ? MEDICAL_BG_SECONDARY : '');
+
+  useEffect(() => {
+    setImageError(false);
+  }, [activePhotoSrc]);
 
   return (
     <section
@@ -35,25 +44,37 @@ export const InvitationStoryAndTimeline: React.FC<
                   backgroundColor: 'var(--bg-surface)',
                 }}
               >
-                {!imageError ? (
+                {activePhotoSrc && !imageError ? (
                   <img
-                    src={MEDICAL_BG_SECONDARY}
-                    alt="تفاصيل زفاف د. مهند ود. نور"
+                    src={activePhotoSrc}
+                    alt={`تفاصيل زفاف ${config.groomName} و${config.brideName}`}
                     referrerPolicy="no-referrer"
                     onError={() => setImageError(true)}
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
-                    <Stethoscope
-                      className="h-8 w-8 mb-3"
+                  <div
+                    className="flex h-full w-full flex-col items-center justify-center p-8 text-center"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-gold) 18%, transparent), transparent 68%)',
+                    }}
+                  >
+                    <Heart
+                      className="h-9 w-9 mb-3"
                       style={{ color: 'var(--accent-gold-ink)' }}
                     />
                     <span
-                      className="font-display text-2xl font-bold"
+                      className="font-display text-3xl font-bold"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {config.monogram}
+                    </span>
+                    <span
+                      className="mt-2 text-xs font-medium"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {config.groomName} و{config.brideName}
                     </span>
                   </div>
                 )}

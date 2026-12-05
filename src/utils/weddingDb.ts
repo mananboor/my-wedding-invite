@@ -189,6 +189,7 @@ function mapConfigFields(data: Record<string, unknown>): WeddingConfig {
     template: safeTemplate,
     customBgUrl: String(data.customBgUrl ?? ''),
     customVideoUrl: String(data.customVideoUrl ?? ''),
+    customStoryImgUrl: String(data.customStoryImgUrl ?? ''),
   };
 }
 
@@ -353,6 +354,7 @@ export async function savePublicSettings(
       template: config.template ?? 'classic',
       customBgUrl: truncate(config.customBgUrl || '', 300),
       customVideoUrl: truncate(config.customVideoUrl || '', 300),
+      customStoryImgUrl: truncate(config.customStoryImgUrl || '', 300),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -684,7 +686,7 @@ export const FIRESTORE_ASSET_FLAG = '__firestore__';
 
 export async function saveEventMediaAsset(
   eventId: string,
-  assetId: 'bg' | 'video',
+  assetId: 'bg' | 'video' | 'story',
   dataUrl: string,
   mimeType: string
 ): Promise<void> {
@@ -702,7 +704,7 @@ export async function saveEventMediaAsset(
 
 export async function fetchEventMediaAsset(
   eventId: string,
-  assetId: 'bg' | 'video'
+  assetId: 'bg' | 'video' | 'story'
 ): Promise<string | null> {
   const path = `${EVENTS_COLLECTION}/${eventId}/assets/${assetId}`;
   try {
@@ -719,7 +721,7 @@ export async function fetchEventMediaAsset(
 
 export async function deleteEventMediaAsset(
   eventId: string,
-  assetId: 'bg' | 'video'
+  assetId: 'bg' | 'video' | 'story'
 ): Promise<void> {
   try {
     await deleteDoc(doc(db, EVENTS_COLLECTION, eventId, 'assets', assetId));
@@ -737,6 +739,7 @@ export async function createClientEvent(params: {
   packageLabel: string;
   bgAsset?: { dataUrl: string; mimeType: string } | null;
   videoAsset?: { dataUrl: string; mimeType: string } | null;
+  storyAsset?: { dataUrl: string; mimeType: string } | null;
 }): Promise<void> {
   const cleanEventId = params.eventId
     .trim()
@@ -761,6 +764,9 @@ export async function createClientEvent(params: {
   const customVideoUrl = params.videoAsset
     ? FIRESTORE_ASSET_FLAG
     : truncate(params.config.customVideoUrl || '', 300);
+  const customStoryImgUrl = params.storyAsset
+    ? FIRESTORE_ASSET_FLAG
+    : truncate(params.config.customStoryImgUrl || '', 300);
 
   const eventPath = `${EVENTS_COLLECTION}/${cleanEventId}`;
   try {
@@ -770,6 +776,7 @@ export async function createClientEvent(params: {
       template: params.template,
       customBgUrl,
       customVideoUrl,
+      customStoryImgUrl,
       ...sanitizeBaseFields(params.config),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -794,6 +801,14 @@ export async function createClientEvent(params: {
       params.videoAsset.mimeType
     );
   }
+  if (params.storyAsset) {
+    await saveEventMediaAsset(
+      cleanEventId,
+      'story',
+      params.storyAsset.dataUrl,
+      params.storyAsset.mimeType
+    );
+  }
 
   const adminPath = `${EVENTS_COLLECTION}/${cleanEventId}/private/admin`;
   try {
@@ -816,13 +831,17 @@ export async function updateClientEventMedia(params: {
   eventId: string;
   customBgUrl: string;
   customVideoUrl: string;
+  customStoryImgUrl: string;
   bgAsset?: { dataUrl: string; mimeType: string } | null;
   videoAsset?: { dataUrl: string; mimeType: string } | null;
+  storyAsset?: { dataUrl: string; mimeType: string } | null;
   clearBg?: boolean;
   clearVideo?: boolean;
+  clearStory?: boolean;
 }): Promise<void> {
   let finalBg = truncate(params.customBgUrl, 300);
   let finalVideo = truncate(params.customVideoUrl, 300);
+  let finalStory = truncate(params.customStoryImgUrl, 300);
 
   if (params.bgAsset) {
     await saveEventMediaAsset(
@@ -850,11 +869,25 @@ export async function updateClientEventMedia(params: {
     finalVideo = '';
   }
 
+  if (params.storyAsset) {
+    await saveEventMediaAsset(
+      params.eventId,
+      'story',
+      params.storyAsset.dataUrl,
+      params.storyAsset.mimeType
+    );
+    finalStory = FIRESTORE_ASSET_FLAG;
+  } else if (params.clearStory) {
+    await deleteEventMediaAsset(params.eventId, 'story');
+    finalStory = '';
+  }
+
   const path = `${EVENTS_COLLECTION}/${params.eventId}`;
   try {
     await updateDoc(doc(db, EVENTS_COLLECTION, params.eventId), {
       customBgUrl: finalBg,
       customVideoUrl: finalVideo,
+      customStoryImgUrl: finalStory,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -880,6 +913,7 @@ export async function setClientEventActive(
 export async function deleteClientEvent(eventId: string): Promise<void> {
   await deleteEventMediaAsset(eventId, 'bg');
   await deleteEventMediaAsset(eventId, 'video');
+  await deleteEventMediaAsset(eventId, 'story');
 
   const adminPath = `${EVENTS_COLLECTION}/${eventId}/private/admin`;
   try {

@@ -63,6 +63,7 @@
         },
         "customBgUrl": { "type": "string", "maxLength": 300 },
         "customVideoUrl": { "type": "string", "maxLength": 300 },
+        "customStoryImgUrl": { "type": "string", "maxLength": 300 },
         "groomName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "brideName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "groomFamily": { "type": "string", "minLength": 1, "maxLength": 80 },
@@ -239,7 +240,7 @@
     },
     "/events/{eventId}/assets/{assetId}": {
       "schema": { "$ref": "#/entities/EventMediaAsset" },
-      "description": "Per-event uploaded background image (bg) or envelope video (video)."
+      "description": "Per-event uploaded background image (bg), invitation card image (story), or envelope video (video)."
     },
     "/events/{eventId}/private/{docId}": {
       "schema": { "$ref": "#/entities/ClientEventPrivateAdmin" },

@@ -100,8 +100,11 @@ export default function App() {
   const [isVerifiedEventAdmin, setIsVerifiedEventAdmin] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState('');
 
-  // Custom media resolution (background image & envelope video)
+  // Custom media resolution (background image, story photo & envelope video)
   const [resolvedBgUrl, setResolvedBgUrl] = useState<string | null>(null);
+  const [resolvedStoryImgUrl, setResolvedStoryImgUrl] = useState<string | null>(
+    null
+  );
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string | null>(null);
 
   // Auto-open drawer & bypass gate when opening ?admin=1&verify=... or client admin link /e/{slug}?admin=1
@@ -197,7 +200,7 @@ export default function App() {
     return unsub;
   }, [eventId]);
 
-  // Resolve custom background image & envelope video (Firestore asset or HTTPS URL)
+  // Resolve custom background image, story photo & envelope video (Firestore asset or HTTPS URL)
   useEffect(() => {
     let cancelled = false;
     const rawBg = (config.customBgUrl ?? '').trim();
@@ -213,6 +216,21 @@ export default function App() {
         });
     } else {
       setResolvedBgUrl(rawBg);
+    }
+
+    const rawStory = (config.customStoryImgUrl ?? '').trim();
+    if (!rawStory) {
+      setResolvedStoryImgUrl(null);
+    } else if (rawStory === FIRESTORE_ASSET_FLAG && eventId) {
+      fetchEventMediaAsset(eventId, 'story')
+        .then((url) => {
+          if (!cancelled) setResolvedStoryImgUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedStoryImgUrl(null);
+        });
+    } else {
+      setResolvedStoryImgUrl(rawStory);
     }
 
     const rawVideo = (config.customVideoUrl ?? '').trim();
@@ -233,7 +251,13 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [eventId, config.customBgUrl, config.customVideoUrl, platformOpen]);
+  }, [
+    eventId,
+    config.customBgUrl,
+    config.customStoryImgUrl,
+    config.customVideoUrl,
+    platformOpen,
+  ]);
 
   // Subscribe to public approved wishes
   useEffect(() => {
@@ -445,7 +469,11 @@ export default function App() {
               onReplayDoor={handleReplay}
             />
 
-            <InvitationStoryAndTimeline config={config} />
+            <InvitationStoryAndTimeline
+              config={config}
+              template={activeTemplate}
+              customStoryImgUrl={resolvedStoryImgUrl}
+            />
 
             <VenueSection config={config} />
 

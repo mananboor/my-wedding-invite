@@ -113,7 +113,7 @@ service cloud.firestore {
           'theme', 'requireOfficialInvite', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'eventId', 'active', 'template', 'customBgUrl', 'customVideoUrl',
+          'eventId', 'active', 'template', 'customBgUrl', 'customVideoUrl', 'customStoryImgUrl',
           'groomName', 'brideName', 'groomFamily', 'brideFamily', 'monogram',
           'verse', 'invitationLead', 'eventDateIso', 'displayDateAr', 'displayTimeAr',
           'city', 'venueName', 'venueAddress', 'mapsUrl', 'whatsappPhone',
@@ -124,6 +124,7 @@ service cloud.firestore {
         data.template in ['medical', 'classic', 'emerald', 'obsidian_rose'] &&
         data.customBgUrl is string && data.customBgUrl.size() <= 300 &&
         data.customVideoUrl is string && data.customVideoUrl.size() <= 300 &&
+        (!('customStoryImgUrl' in data) || (data.customStoryImgUrl is string && data.customStoryImgUrl.size() <= 300)) &&
         data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 60 &&
         data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 60 &&
         data.groomFamily is string && data.groomFamily.size() >= 1 && data.groomFamily.size() <= 80 &&
@@ -307,16 +308,16 @@ service cloud.firestore {
 
       allow delete: if isSuperAdmin() && isValidEventId(eventId);
 
-      // Per-event custom background image and envelope video
+      // Per-event custom background image, invitation card photo, and envelope video
       match /assets/{assetId} {
-        allow get: if isSuperAdmin() || (isValidEventId(eventId) && assetId in ['bg', 'video'] && isEventActive(eventId));
+        allow get: if isSuperAdmin() || (isValidEventId(eventId) && assetId in ['bg', 'video', 'story'] && isEventActive(eventId));
         allow list: if false;
         allow create, update: if isSuperAdmin() &&
           isValidEventId(eventId) &&
-          assetId in ['bg', 'video'] &&
+          assetId in ['bg', 'video', 'story'] &&
           isValidEventMediaAsset(incoming()) &&
           incoming().updatedAt == request.time;
-        allow delete: if isSuperAdmin() && isValidEventId(eventId) && assetId in ['bg', 'video'];
+        allow delete: if isSuperAdmin() && isValidEventId(eventId) && assetId in ['bg', 'video', 'story'];
       }
 
       // Isolated PII document storing client admin email

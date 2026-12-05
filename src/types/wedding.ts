@@ -27,6 +27,7 @@ export interface WeddingConfig {
   template?: EventTemplatePreset;
   customBgUrl?: string;
   customVideoUrl?: string;
+  customStoryImgUrl?: string;
 }
 
 export interface ClientEventRecord {
